@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ragdoll Island</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#8fc2ee;font-family:sans-serif;color:#fff;touch-action:none}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+button{font:bold 13px sans-serif;color:#fff;background:rgba(20,26,40,.55);border:2px solid rgba(255,255,255,.55);border-radius:12px;touch-action:none}
+button.down,button:active{background:rgba(255,190,40,.85)}
+#cross{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 2px #000;pointer-events:none}
+#top{position:fixed;left:max(10px,env(safe-area-inset-left));top:8px;display:flex;gap:8px}
+#top button{padding:8px 12px}
+.round{position:fixed;border-radius:50%;width:64px;height:64px}
+#attack{right:24px;bottom:66px;width:88px;height:88px;font-size:15px;background:rgba(200,45,35,.65)}
+#grab{right:126px;bottom:44px}
+#jump{right:34px;bottom:168px}
+#drop{right:128px;bottom:120px;display:none}
+.ctx{position:fixed;right:24px;top:54px;padding:12px 18px;display:none;background:rgba(220,120,20,.8)}
+#launch{top:104px;background:rgba(200,30,30,.85)}
+#bar{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:4px}
+#bar button{width:46px;height:44px}
+#bar span{display:block;font-size:19px;line-height:22px}
+#bar small{display:block;font-size:8px}
+#bar button.on{background:rgba(255,190,40,.85);border-color:#fff}
+#stick{position:fixed;left:90px;top:calc(100% - 90px);width:104px;height:104px;margin:-52px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.18);opacity:.6;pointer-events:none}
+#knob{position:absolute;left:28px;top:28px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.65)}
+#bubbles{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.bubble{position:absolute;transform:translate(-50%,-100%);max-width:180px;width:max-content;padding:4px 9px;border-radius:10px;background:rgba(255,255,255,.93);color:#1b2030;font-size:12px;text-align:center}
+.bubble b{color:#c2541a}
+#toast{position:fixed;left:50%;top:52px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:rgba(0,0,0,.6);font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden}
+#toast.on{opacity:1}
+#flash{position:fixed;inset:0;opacity:0;pointer-events:none}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:92vh;overflow:auto;display:none;flex-direction:column;gap:10px;padding:14px;border-radius:16px;background:rgba(18,22,36,.93);border:2px solid rgba(255,255,255,.35);z-index:5;touch-action:pan-y}
+.panel h2{font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.panel .row{display:flex;flex-wrap:wrap;gap:7px}
+.panel button{padding:9px 12px}
+.panel p{font-size:12px;line-height:1.45;color:#cfd6ea}
+#form{display:flex;gap:8px}
+#text{flex:1;padding:9px 12px;border-radius:10px;border:0;font-size:15px;user-select:text;-webkit-user-select:text}
+#start{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(16,22,40,.62);text-align:center;padding:16px}
+#start h1{font-size:min(9vw,52px);text-shadow:0 4px 0 #c2541a}
+#start p{font-size:14px;line-height:1.6;max-width:520px}
+#start div{font-size:20px;font-weight:bold;padding:12px 30px;border-radius:30px;background:#f29b1d}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="bubbles"></div>
+<div id="flash"></div>
+<div id="cross"></div>
+<div id="toast"></div>
+<div id="top"><button id="add">+ NPC</button><button id="talk">TALK</button><button id="map">MAP</button><button id="menu">MENU</button></div>
+<div id="stick"><div id="knob"></div></div>
+<button id="attack" class="round">ATTACK</button>
+<button id="grab" class="round">GRAB</button>
+<button id="jump" class="round">JUMP</button>
+<button id="drop" class="round">DROP</button>
+<button id="strap" class="ctx">STRAP IN</button>
+<button id="launch" class="ctx">LAUNCH 🚀</button>
+<div id="bar"></div>
+<div id="talkPanel" class="panel"><h2>Talk to the NPC you face <button class="close">✕</button></h2><div id="chips" class="row"></div><form id="form"><input id="text" placeholder="Type anything..." autocomplete="off" maxlength="80"><button>SAY</button></form></div>
+<div id="mapPanel" class="panel"><h2>Teleport (you keep what you hold) <button class="close">✕</button></h2><div id="places" class="row"></div></div>
+<div id="menuPanel" class="panel"><h2>Sandbox <button class="close">✕</button></h2><div class="row"><button id="slow"></button><button id="lowg"></button><button id="gore"></button><button id="voice"></button><button id="deep">Deep kiss: OFF</button><button id="sfx"></button><button id="clear">Clear all NPCs</button></div><p>Left thumb moves, right thumb looks. Sword, axe and saw pop limbs off. GRAB then THROW NPCs into the lava, acid or spider box. Carry one to the rocket, STRAP IN, then LAUNCH. Red barrels explode.</p></div>
+<div id="start"><h1>RAGDOLL ISLAND</h1><p>Left thumb: move · Right thumb: look around<br>Chop, grab, throw, launch. Lava, acid, a giant spider, a T-rex and a dragon are waiting.</p><div>TAP TO PLAY</div></div>
+<script>
+'use strict';
+// Tiny WebGL engine: everything is coloured boxes and triangles in one vertex format.
+const V = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len: (a) => Math.hypot(a[0], a[1], a[2]), norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
+  dist: (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+};
+class Batch {
+  constructor(max) { this.data = new Float32Array(max * 10); this.n = 0; this.max = max; }
+  clear() { this.n = 0; }
+  vert(p, nm, c, e) {
+    if (this.n >= this.max) return;
+    const d = this.data, o = this.n++ * 10;
+    d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = nm[0]; d[o + 4] = nm[1]; d[o + 5] = nm[2];
+    d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2]; d[o + 9] = e || 0;
+  }
+  tri(a, b, c, col, e) { const n = V.norm(V.cross(V.sub(b, a), V.sub(c, a))); this.vert(a, n, col, e); this.vert(b, n, col, e); this.vert(c, n, col, e); }
+  quad(a, b, c, d, col, e) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  // box from centre c, unit axes x y z and full sizes
+  obox(c, x, y, z, sx, sy, sz, col, e) {
+    const X = V.mul(x, sx / 2), Y = V.mul(y, sy / 2), Z = V.mul(z, sz / 2);
+    const p = (i, j, k) => [c[0] + X[0] * i + Y[0] * j + Z[0] * k, c[1] + X[1] * i + Y[1] * j + Z[1] * k, c[2] + X[2] * i + Y[2] * j + Z[2] * k];
+    const a = p(-1, -1, -1), b = p(1, -1, -1), d = p(1, 1, -1), f = p(-1, 1, -1), g = p(-1, -1, 1), h = p(1, -1, 1), i = p(1, 1, 1), j = p(-1, 1, 1);
+    const face = (q, r, s, t, n) => { for (const v of [q, r, s, q, s, t]) this.vert(v, n, col, e); };
+    const nx = V.mul(x, -1), ny = V.mul(y, -1), nz = V.mul(z, -1);
+    face(g, h, i, j, z); face(b, a, f, d, nz); face(h, b, d, i, x); face(a, g, j, f, nx); face(j, i, d, f, y); face(a, b, h, g, ny);
+  }
+  box(cx, cy, cz, sx, sy, sz, col, e, yaw) {
+    const s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
+    this.obox([cx, cy, cz], [c, 0, -s], [0, 1, 0], [s, 0, c], sx, sy, sz, col, e);
+  }
+  // beam between two points
+  beam(a, b, w, d, col, side, e) {
+    const y = V.norm(V.sub(b, a)); let x = side || [1, 0, 0];
+    x = V.sub(x, V.mul(y, V.dot(x, y)));
+    if (V.len(x) < 0.01) x = V.cross(y, [0, 0, 1]);
+    x = V.norm(x);
+    this.obox(V.mul(V.add(a, b), 0.5), x, y, V.cross(x, y), w, V.dist(a, b), d, col, e);
+  }
+}
+const M = {
+  persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; },
+  mul(a, b) { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; },
+  view(eye, yaw, pitch) {
+    const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    const r = V.norm(V.cross(f, [0, 1, 0])), u = V.cross(r, f);
+    return [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -V.dot(r, eye), -V.dot(u, eye), V.dot(f, eye), 1];
+  },
+};
+class Renderer {
+  constructor(canvas) {
+    const gl = this.gl = canvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' });
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const pr = this.prog = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 p,n,c;attribute float e;uniform mat4 m;uniform vec3 eye;varying vec3 col;varying float fog;
+      void main(){gl_Position=m*vec4(p,1.);vec3 sun=normalize(vec3(.45,.8,.35));
+      vec3 lit=c*(mix(vec3(.34,.30,.32),vec3(.55,.62,.75),n.y*.5+.5)+vec3(.62,.56,.45)*max(dot(n,sun),0.));
+      col=mix(lit,c,clamp(e,0.,1.));fog=clamp((distance(p,eye)-55.)/110.,0.,1.)*(1.-.6*clamp(e,0.,1.));}`));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec3 col;varying float fog;uniform vec3 sky;void main(){gl_FragColor=vec4(mix(col,sky,fog),1.);}`));
+    gl.linkProgram(pr); gl.useProgram(pr);
+    this.a = ['p', 'n', 'c', 'e'].map((n) => { const l = gl.getAttribLocation(pr, n); gl.enableVertexAttribArray(l); return l; });
+    this.um = gl.getUniformLocation(pr, 'm'); this.ue = gl.getUniformLocation(pr, 'eye'); this.us = gl.getUniformLocation(pr, 'sky');
+    this.dyn = gl.createBuffer(); gl.enable(gl.DEPTH_TEST);
+    this.sky = [0.56, 0.76, 0.93];
+  }
+  upload(batch) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.n * 10), gl.STATIC_DRAW); return { b, n: batch.n }; }
+  begin(mvp, eye) {
+    const gl = this.gl;
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(...this.sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(this.um, false, mvp); gl.uniform3fv(this.ue, eye); gl.uniform3fv(this.us, this.sky);
+  }
+  bind(b) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, b); [[0, 3], [1, 3], [2, 3], [3, 1]].reduce((off, [i, n]) => { gl.vertexAttribPointer(this.a[i], n, gl.FLOAT, false, 40, off); return off + n * 4; }, 0); }
+  drawStatic(m) { this.bind(m.b); this.gl.drawArrays(this.gl.TRIANGLES, 0, m.n); }
+  drawBatch(batch) { const gl = this.gl; this.bind(this.dyn); gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.n * 10), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, batch.n); }
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const PITS = [
+  { id: 'lava', x0: -24, x1: -12, z0: -18, z1: -6, depth: 6, surf: -2.4 },
+  { id: 'acid', x0: 12, x1: 24, z0: -18, z1: -6, depth: 6, surf: -2.4 },
+  { id: 'spider', x0: -10, x1: 10, z0: -52, z1: -32, depth: 13 },
+];
+const PAD = [24, 0, 12], DINO_HOME = [-38, 0, 22], CAVE = [40, 0, -44], TRAMP = [8, 0, 14], HALF = 80;
+function hill(x, z) {
+  let h = Math.sin(x * 0.07) * 1.6 + Math.cos(z * 0.09) * 1.4 + Math.sin((x + z) * 0.045) * 1.8;
+  // flatten the play areas
+  let k = 0;
+  const flat = (cx, cz, r) => { k = Math.max(k, clamp((r + 10 - Math.hypot(x - cx, z - cz)) / 10, 0, 1)); };
+  flat(0, 0, 18); flat(-18, -12, 10); flat(18, -12, 10); flat(0, -42, 17); flat(PAD[0], PAD[2], 8); flat(DINO_HOME[0], DINO_HOME[2], 17); flat(CAVE[0], CAVE[2], 17);
+  h *= 1 - k;
+  const edge = Math.max(Math.abs(x), Math.abs(z));
+  if (edge > 62) h += (edge - 62) * (0.55 + 0.25 * Math.sin(x * 0.21) * Math.cos(z * 0.17)); // mountains ring the map
+  return h;
+}
+const pitAt = (x, z) => PITS.find((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1);
+// terrain is a 2m grid; sample the same triangles that are drawn
+function ground(x, z) {
+  const p = pitAt(x, z); if (p) return -p.depth;
+  const gx = Math.floor(x / 2) * 2, gz = Math.floor(z / 2) * 2, u = (x - gx) / 2, v = (z - gz) / 2;
+  const a = hill(gx, gz), b = hill(gx + 2, gz), c = hill(gx + 2, gz + 2), d = hill(gx, gz + 2);
+  return u > v ? a + (b - a) * u + (c - b) * v : a + (c - d) * u + (d - a) * v;
+}
+const LOVE = [-11, 5];
+const SOLIDS = []; // axis aligned blockers: [x0,y0,z0,x1,y1,z1]
+function buildWorld(B) {
+  for (let x = -HALF; x < HALF; x += 2) for (let z = -HALF; z < HALF; z += 2) {
+    if (pitAt(x + 1, z + 1)) continue;
+    const p = (i, j) => [i, hill(i, j), j], h = hill(x + 1, z + 1), n = (Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1;
+    let col = h > 9 ? [0.92, 0.94, 0.97] : h > 4 ? [0.47, 0.44, 0.4] : [0.33 + n * 0.03, 0.62 + n * 0.035, 0.27];
+    if (Math.hypot(x - DINO_HOME[0], z - DINO_HOME[2]) < 16) col = [0.62 + n * 0.03, 0.52, 0.32];
+    B.tri(p(x, z), p(x + 2, z + 2), p(x + 2, z), col); B.tri(p(x, z), p(x, z + 2), p(x + 2, z + 2), col);
+  }
+  const solid = (x, y, z, sx, sy, sz, col, e) => { B.box(x, y, z, sx, sy, sz, col, e); SOLIDS.push([x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2]); };
+  for (const p of PITS) {
+    const w = p.x1 - p.x0, d = p.z1 - p.z0, cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2, D = p.depth;
+    const col = p.id === 'spider' ? [0.3, 0.28, 0.33] : [0.42, 0.38, 0.36];
+    B.quad([p.x0, -D, p.z0], [p.x0, -D, p.z1], [p.x1, -D, p.z1], [p.x1, -D, p.z0], [0.16, 0.13, 0.15]);
+    for (let i = 0; i < w; i += 2) for (let y = 0; y < D; y += 2) {
+      const s = 0.85 + 0.15 * (((i + y) / 2) % 2), c = V.mul(col, s), h = Math.min(2, D - y);
+      B.quad([p.x0 + i, -y - h, p.z0], [p.x0 + i + 2, -y - h, p.z0], [p.x0 + i + 2, -y, p.z0], [p.x0 + i, -y, p.z0], c);
+      B.quad([p.x0 + i + 2, -y - h, p.z1], [p.x0 + i, -y - h, p.z1], [p.x0 + i, -y, p.z1], [p.x0 + i + 2, -y, p.z1], c);
+      B.quad([p.x0, -y - h, p.z0 + i + 2], [p.x0, -y - h, p.z0 + i], [p.x0, -y, p.z0 + i], [p.x0, -y, p.z0 + i + 2], c);
+      B.quad([p.x1, -y - h, p.z0 + i], [p.x1, -y - h, p.z0 + i + 2], [p.x1, -y, p.z0 + i + 2], [p.x1, -y, p.z0 + i], c);
+    }
+    const rim = p.id === 'lava' ? [0.25, 0.2, 0.2] : p.id === 'acid' ? [0.55, 0.6, 0.45] : [0.95, 0.75, 0.15];
+    for (const [rx, rz, sx, sz] of [[cx, p.z0 - 0.3, w + 1.2, 0.6], [cx, p.z1 + 0.3, w + 1.2, 0.6], [p.x0 - 0.3, cz, 0.6, d], [p.x1 + 0.3, cz, 0.6, d]]) B.box(rx, 0.06, rz, sx, 0.22, sz, rim);
+  }
+  { const [cx, cz] = LOVE, y = ground(cx, cz), pink = [1, 0.45, 0.65];
+    B.box(cx, y + 0.03, cz, 6, 0.06, 6, [0.75, 0.15, 0.3]);
+    for (const [x, z, sx, sz] of [[cx, cz - 3, 6.4, 0.4], [cx, cz + 3, 6.4, 0.4], [cx - 3, cz, 0.4, 5.6], [cx + 3, cz, 0.4, 5.6]]) solid(x, y + 0.5, z, sx, 1, sz, pink);
+  }
+  // a plank over the spider box, to drop NPCs from
+  solid(0, -0.03, -34.6, 2.6, 0.3, 6.8, [0.62, 0.45, 0.24]);
+  for (let z = -31.8; z > -38; z -= 0.9) B.box(0, 0.125, z, 2.6, 0.02, 0.08, [0.35, 0.24, 0.12]);
+  for (const x of [-1.22, 1.22]) B.box(x, 0.16, -34.6, 0.16, 0.12, 6.8, [0.95, 0.75, 0.15]);
+  // cobwebs in the spider box
+  for (let i = 0; i < 46; i++) {
+    const p = PITS[2], a = [rnd(p.x0, p.x1), rnd(-13, -3), p.z0 + 0.1], b = [p.x0 + 0.1, rnd(-13, -3), rnd(p.z0, p.z1)];
+    if (i % 2) { a[2] = p.z1 - 0.1; b[0] = p.x1 - 0.1; }
+    B.beam(i % 3 ? a : [a[0], -13, a[2]], i % 3 ? [a[0] + rnd(-5, 5), a[1] + rnd(-4, 4), a[2]] : b, 0.04, 0.04, [0.82, 0.84, 0.88]);
+  }
+  // cave: a horseshoe of boulders with a roof, mouth facing the middle of the map
+  const [cx, , cz] = CAVE, mouth = Math.atan2(-cz, -cx), rock = () => { const s = rnd(0.28, 0.42); return [s, s * 0.93, s * 0.92]; };
+  for (let i = 0; i < 28; i++) {
+    const a = i / 28 * Math.PI * 2, off = Math.atan2(Math.sin(a - mouth), Math.cos(a - mouth));
+    if (Math.abs(off) < 0.62) continue;
+    const x = cx + Math.cos(a) * 11, z = cz + Math.sin(a) * 11;
+    solid(x, 3.4, z, 3.4, 7 + rnd(0, 1.5), 3.4, rock());
+    B.box(x * 0.78 + cx * 0.22, 8.2, z * 0.78 + cz * 0.22, 4.6, 2.6, 4.6, rock(), 0, rnd(0, 1.5));
+  }
+  for (let i = 0; i < 34; i++) B.box(cx + rnd(-6, 6), 9.6 + rnd(-0.4, 1.4), cz + rnd(-6, 6), rnd(3, 6), 2, rnd(3, 6), rock(), 0, rnd(0, 1.5));
+  for (let i = 0; i < 40; i++) { const x = cx + rnd(-8, 8), z = cz + rnd(-8, 8); B.box(x, 0.12, z, 0.45, 0.2, 0.45, [1, 0.82, 0.2], 0.35, rnd(0, 3)); }
+  for (let i = -1; i <= 1; i += 2) { const x = cx + Math.cos(mouth + i * 0.65) * 11, z = cz + Math.sin(mouth + i * 0.65) * 11; B.box(x, 7.4, z, 0.6, 0.9, 0.6, [1, 0.6, 0.15], 1); }
+  // launch pad and tower
+  solid(PAD[0], 0.25, PAD[2], 6, 0.5, 6, [0.55, 0.57, 0.6]);
+  for (let y = 0.5; y < 8; y += 1) { B.box(PAD[0] + 2.4, y + 0.5, PAD[2] - 0.5, 0.18, 1, 0.18, [0.8, 0.2, 0.15]); B.box(PAD[0] + 2.4, y + 0.5, PAD[2] + 0.5, 0.18, 1, 0.18, [0.8, 0.2, 0.15]); B.box(PAD[0] + 2.4, y + 1, PAD[2], 0.14, 0.14, 1.1, [0.8, 0.2, 0.15]); }
+  // dino fence posts
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, x = DINO_HOME[0] + Math.cos(a) * 16.5, z = DINO_HOME[2] + Math.sin(a) * 16.5; B.box(x, ground(x, z) + 0.5, z, 0.35, 1.1, 0.35, [0.45, 0.3, 0.16]); }
+  // trees, rocks and flowers
+  let seed = 5; const r = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+  const busy = (x, z) => pitAt(x, z) || Math.hypot(x, z) < 20 || Math.hypot(x - CAVE[0], z - CAVE[2]) < 18 || Math.hypot(x - DINO_HOME[0], z - DINO_HOME[2]) < 20 || Math.hypot(x - PAD[0], z - PAD[2]) < 9 || (Math.abs(x) < 14 && z < -26 && z > -58) || (Math.abs(Math.abs(x) - 18) < 10 && Math.abs(z + 12) < 10);
+  for (let i = 0; i < 170; i++) {
+    const x = r(-72, 72), z = r(-72, 72); if (busy(x, z)) continue;
+    const y = hill(x, z), s = r(0.8, 1.5);
+    solid(x, y + 1.2 * s, z, 0.5 * s, 2.4 * s, 0.5 * s, [0.45, 0.3, 0.18]);
+    const g = [r(0.15, 0.25), r(0.45, 0.6), 0.2];
+    for (let k = 0; k < 3; k++) B.box(x, y + (2.4 + k * 0.85) * s, z, (2.4 - k * 0.65) * s, 0.95 * s, (2.4 - k * 0.65) * s, V.mul(g, 1 + k * 0.12), 0, k * 0.5);
+  }
+  for (let i = 0; i < 320; i++) {
+    const x = r(-60, 60), z = r(-60, 60); if (pitAt(x, z) || Math.hypot(x - DINO_HOME[0], z - DINO_HOME[2]) < 17) continue;
+    const y = ground(x, z);
+    if (i % 6 === 0 && !busy(x, z)) B.box(x, y + 0.2, z, r(0.5, 1.4), r(0.3, 0.9), r(0.5, 1.4), [0.55, 0.55, 0.58], 0, r(0, 3));
+    else { B.box(x, y + 0.15, z, 0.05, 0.3, 0.05, [0.2, 0.5, 0.2]); B.box(x, y + 0.34, z, 0.16, 0.1, 0.16, [[1, 0.85, 0.2], [1, 0.4, 0.5], [0.95, 0.95, 1], [0.6, 0.5, 1]][i % 4]); }
+  }
+  // clouds
+  for (let i = 0; i < 26; i++) { const x = r(-130, 130), z = r(-130, 130), y = r(75, 100); for (let k = 0; k < 3; k++) B.box(x + k * 5 - 5, y + (k === 1 ? 1.5 : 0), z, r(7, 11), r(2, 4), r(5, 9), [0.97, 0.98, 1], 0.9); }
+}
+
+// Synthesised sound effects and NPC voices.
+const Snd = {
+  ctx: null, on: true, voices: true, last: 0,
+  init() { if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.ctx = new C(); const b = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noise = b; } if (this.ctx.state === 'suspended') this.ctx.resume(); },
+  tone(f0, f1, dur, vol, type) {
+    if (!this.on || !this.ctx) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur);
+  },
+  hiss(f0, f1, dur, vol, type) {
+    if (!this.on || !this.ctx) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = type || 'bandpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f).connect(g).connect(c.destination); s.start(t); s.stop(t + dur);
+  },
+  scream(v = 1, pitch = 1) {
+    if (!this.on || !this.voices || !this.ctx || v <= 0.02) return; const c = this.ctx, t = c.currentTime; if (t - this.last < 0.35) return; this.last = t;
+    const d = rnd(0.7, 1.3), f = rnd(520, 760) * pitch, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.5, t + 0.15); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + d);
+    l.frequency.value = rnd(7, 12); lg.gain.value = f * 0.05; l.connect(lg).connect(o.frequency);
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.3 * v, t + 0.05); g.gain.setValueAtTime(0.3 * v, t + d * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    for (const [hz, q] of [[900, 4], [1500, 6], [2800, 8]]) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = hz; b.Q.value = q; o.connect(b).connect(g); }
+    g.connect(c.destination); o.start(t); l.start(t); o.stop(t + d); l.stop(t + d);
+  },
+  play(n, v = 1) {
+    if (v <= 0.02) return;
+    const S = { swing: () => this.hiss(500, 2400, 0.18, 0.25 * v), snap: () => { this.tone(720, 120, 0.12, 0.35 * v, 'square'); this.hiss(3000, 800, 0.1, 0.3 * v); },
+      thud: () => this.tone(130, 45, 0.18, 0.4 * v), boom: () => { this.hiss(1400, 60, 1.3, 0.8 * v, 'lowpass'); this.tone(90, 25, 0.9, 0.6 * v); },
+      roar: () => { this.tone(150, 55, 1.2, 0.3 * v, 'sawtooth'); this.hiss(500, 150, 1.2, 0.4 * v); }, chomp: () => { this.tone(200, 60, 0.14, 0.45 * v, 'square'); this.hiss(900, 200, 0.2, 0.3 * v); },
+      sizzle: () => this.hiss(5000, 2000, 1.2, 0.2 * v), pew: () => this.tone(1400, 200, 0.2, 0.25 * v, 'sawtooth'), boing: () => this.tone(180, 620, 0.28, 0.3 * v),
+      saw: () => this.tone(95, 120, 0.16, 0.14 * v, 'sawtooth'), fire: () => this.hiss(700, 300, 0.5, 0.35 * v), beep: () => this.tone(880, 880, 0.15, 0.2 * v, 'square'),
+      rocket: () => this.hiss(300, 1200, 3.5, 0.45 * v, 'lowpass'), spawn: () => this.tone(400, 900, 0.18, 0.2 * v, 'triangle') };
+    S[n] && S[n]();
+  },
+  moan(v = 1, pitch = 1) {
+    if (!this.on || !this.voices || !this.ctx || v <= 0.02) return;
+    const c = this.ctx, t = c.currentTime;
+    const dur = 1.05;
+    const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(150 * pitch, t);
+    o.frequency.linearRampToValueAtTime(210 * pitch, t + 0.22);
+    o.frequency.linearRampToValueAtTime(170 * pitch, t + dur);
+    f.type = 'lowpass'; f.frequency.value = 520 * pitch; f.Q.value = 2;
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.055 * v, t + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.018 * v, t + dur * 0.72);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + dur);
+  },
+  speak(text, pitch, rate) {
+    if (!this.voices) return;
+    try {
+      if (window.AndroidTTS) window.AndroidTTS.speak(text, pitch, rate);
+      else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.pitch = pitch; u.rate = rate; speechSynthesis.speak(u); }
+    } catch (e) { console.warn(e); }
+  },
+};
+
+// Particle ragdoll: 15 points, distance constraints, and joints that can be cut.
+const POSE = [[0, 1.84, 0], [0, 1.52, 0], [0, 0.93, 0], [0.5, 1.45, 0], [0.51, 1.14, 0], [0.52, 0.84, 0], [-0.5, 1.45, 0], [-0.51, 1.14, 0], [-0.52, 0.84, 0], [0.17, 0.9, 0], [0.17, 0.49, 0], [0.17, 0.08, 0], [-0.17, 0.9, 0], [-0.17, 0.49, 0], [-0.17, 0.08, 0]];
+const RAD = [0.25, 0.13, 0.18, 0.14, 0.13, 0.11, 0.14, 0.13, 0.11, 0.15, 0.15, 0.09, 0.15, 0.15, 0.09];
+const BONES = [ // name, from, to, width, depth, colour key, points beyond the cut
+  ['head', 1, 0, 0.5, 0.46, 'skin', [0]], ['left upper arm', 3, 4, 0.3, 0.3, 'shirt', [4, 5]], ['left forearm', 4, 5, 0.285, 0.285, 'skin', [5]],
+  ['right upper arm', 6, 7, 0.3, 0.3, 'shirt', [7, 8]], ['right forearm', 7, 8, 0.285, 0.285, 'skin', [8]], ['left thigh', 9, 10, 0.325, 0.33, 'pants', [10, 11]],
+  ['left shin', 10, 11, 0.31, 0.315, 'pants', [11]], ['right thigh', 12, 13, 0.325, 0.33, 'pants', [13, 14]], ['right shin', 13, 14, 0.31, 0.315, 'pants', [14]]];
+const CORE = [[1, 2], [3, 6], [1, 3], [1, 6], [2, 3], [2, 6], [9, 12], [2, 9], [2, 12], [1, 9], [1, 12], [3, 9], [6, 12]];
+const SOFT = [[0, 3, 0.34], [0, 6, 0.34], [0, 2, 0.8], [3, 5, 0.3], [6, 8, 0.3], [9, 11, 0.38], [12, 14, 0.38], [10, 13, 0.22], [11, 14, 0.22], [5, 2, 0.28], [8, 2, 0.28], [4, 2, 0.3], [7, 2, 0.3], [10, 1, 0.55], [13, 1, 0.55]];
+const posed = (i) => POSE[i];
+class Ragdoll {
+  constructor(x, y, z, look) {
+    this.look = look; this.melt = 0; this.burn = 0;
+    this.pt = POSE.map((o, i) => ({ p: [x + o[0], y + o[1], z + o[2]], q: [x + o[0], y + o[1], z + o[2]], r: RAD[i], loose: false }));
+    this.cons = CORE.map(([a, b]) => ({ a, b, d: V.dist(POSE[a], POSE[b]) }));
+    this.bones = BONES.map(([name, a, b, w, d, col, sub]) => { const c = { a, b, d: V.dist(POSE[a], POSE[b]) }; this.cons.push(c); return { name, a, b, w, d, col, sub, con: c, cut: false, side: [1, 0, 0] }; });
+    this.soft = SOFT.map(([a, b, d]) => ({ a, b, d }));
+  }
+  cut(k, push) {
+    const b = this.bones[k]; if (!b || b.cut) return false;
+    b.cut = true;
+    const from = this.pt[b.a], clone = { p: from.p.slice(), q: from.q.slice(), r: from.r, loose: true }, n = this.pt.push(clone) - 1;
+    this.soft = this.soft.filter((s) => b.sub.includes(s.a) === b.sub.includes(s.b));
+    b.a = n; b.con.a = n;
+    for (const i of b.sub) this.pt[i].loose = true;
+    const kick = push || [rnd(-1, 1), rnd(0.5, 1.5), rnd(-1, 1)];
+    for (const i of [n, ...b.sub]) this.impulse(i, V.add(V.mul(kick, 1.3), [0, 1.2, 0]));
+    return true;
+  }
+  halve() {
+    if (this.halved) return false; this.halved = true;
+    const low = (i) => (i >= 9 && i <= 14) || this.bones.some((b) => (b.a === i && (b.sub[0] === 10 || b.sub[0] === 13)));
+    const keep = (c) => low(c.a) === low(c.b);
+    this.cons = this.cons.filter(keep); this.soft = this.soft.filter(keep);
+    for (let i = 9; i <= 14; i++) { this.pt[i].loose = true; this.impulse(i, [0, 1, 2.5]); }
+    return true;
+  }
+  impulse(i, v) { const q = this.pt[i].q, k = G.ts / 60; q[0] -= v[0] * k; q[1] -= v[1] * k; q[2] -= v[2] * k; }
+  shove(v) { for (let i = 0; i < this.pt.length; i++) this.impulse(i, v); }
+  speed() { const h = this.pt[2]; return V.dist(h.p, h.q) * 60 / G.ts; }
+  has(...bones) { return bones.every((k) => !this.bones[k].cut); }
+  step(dt, grav, kinematic) {
+    for (const s of this.pt) {
+      if (kinematic && !s.loose) continue;
+      const p = s.p, q = s.q, vx = (p[0] - q[0]) * 0.996, vy = (p[1] - q[1]) * 0.996, vz = (p[2] - q[2]) * 0.996;
+      q[0] = p[0]; q[1] = p[1]; q[2] = p[2];
+      p[0] += clamp(vx, -0.7, 0.7); p[1] += clamp(vy - grav * dt * dt, -0.7, 0.7); p[2] += clamp(vz, -0.7, 0.7);
+    }
+  }
+  solve(kinematic) {
+    const fix = (c, min) => {
+      const A = this.pt[c.a], B = this.pt[c.b], a = A.p, b = B.p, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 0.0001;
+      if (min && l >= c.d) return;
+      let wa = kinematic && !A.loose ? 0 : 1, wb = kinematic && !B.loose ? 0 : 1; if (!wa && !wb) return;
+      const k = (l - c.d) / l / (wa + wb) * (min ? 0.5 : 1);
+      a[0] += dx * k * wa; a[1] += dy * k * wa; a[2] += dz * k * wa; b[0] -= dx * k * wb; b[1] -= dy * k * wb; b[2] -= dz * k * wb;
+    };
+    for (const c of this.cons) fix(c);
+    for (const c of this.soft) fix(c, true);
+  }
+  collide(kinematic) { let hit = 0; for (const s of this.pt) if (!kinematic || s.loose) hit = Math.max(hit, collidePoint(s.p, s.q, s.r)); return hit; }
+  draw(B, t, talking, viewer) {
+    const P = this.pt, L = this.look, k = 1 - this.melt * 0.8, dark = 1 - this.burn * 0.75;
+    const tint = (c) => V.mul(this.melt && this.meltCol ? V.lerp(c, this.meltCol, Math.min(1, this.melt * 1.4)) : c, dark);
+    const left = V.norm(V.sub(P[3].p, P[6].p)), up = V.norm(V.sub(P[1].p, P[2].p)), fwd = V.norm(V.cross(left, up));
+    this.fwd = fwd;
+    // block torso
+    B.beam(V.lerp(P[2].p, P[1].p, -0.02), V.lerp(P[2].p, P[1].p, 1.04), 0.68 * k, 0.36 * k, tint(L.shirt), left);
+    const chest = (u, x, y, sx, sy, c) => B.obox(V.add(V.add(V.lerp(P[2].p, P[1].p, u), V.mul(left, x * k)), V.mul(fwd, (0.182 + y) * k)), left, up, fwd, sx * k, sy * k, 0.012, tint(c));
+    if (L.style === 0) chest(0.62, 0.15, 0, 0.17, 0.15, L.badge);
+    if (L.style === 1) { chest(0.58, 0, 0, 0.682, 0.13, L.badge); chest(0.36, 0, 0, 0.682, 0.05, L.badge); }
+    if (L.style === 2) { chest(0.92, 0, 0, 0.24, 0.1, [0.97, 0.97, 0.98]); chest(0.58, 0, 0.006, 0.09, 0.36, L.badge); }
+    if (L.style === 3) { chest(0.62, 0, 0, 0.04, 0.5, [0.92, 0.92, 0.95]); chest(0.28, 0, 0.004, 0.42, 0.14, V.mul(L.shirt, 0.72)); }
+    if (G.gore) for (const [u, x, z] of L.stains) { chest(u, x, 0.008, z, z * 0.8, [0.5, 0.01, 0.03]); chest(u - 0.11, x + z * 0.2, 0.009, z * 0.3, z * 1.1, [0.5, 0.01, 0.03]); }
+    B.obox(V.lerp(P[2].p, P[1].p, 0.05), left, up, fwd, 0.69 * k, 0.1 * k, 0.37 * k, tint([0.15, 0.12, 0.1]));
+    if (this.halved) {
+      const red = G.gore ? [0.55, 0.01, 0.03] : L.pants;
+      B.beam(P[9].p, P[12].p, 0.3 * k, 0.34 * k, tint(L.pants)); B.box(P[2].p[0], P[2].p[1], P[2].p[2], 0.4 * k, 0.08, 0.3 * k, red);
+      if (G.gore) { const dn = V.norm(V.sub(P[2].p, P[1].p)); B.beam(P[2].p, V.add(P[2].p, V.mul(dn, 0.28 * k)), 0.08 * k, 0.08 * k, [0.95, 0.92, 0.8]); }
+    }
+    if (G.gore && this.bones[0].cut) {
+      const h = this.bones[0], neck = P[h.a].p, out = V.norm(V.sub(neck, P[h.b].p)), ivory = tint([0.95, 0.92, 0.8]), sinew = tint([0.75, 0.25, 0.25]);
+      const hang = (from, dir, len, w, c, ph) => { let q = from, v = dir; for (let i = 0; i < 4; i++) { v = V.norm(V.add(v, [Math.sin(G.t * 3 + ph + i) * 0.12, -0.45, 0])); const e = V.add(q, V.mul(v, len * k / 4)); if (e[1] < from[1] - 0.05) e[1] = Math.max(e[1], floorAt(e[0], e[2]) + 0.02); B.beam(q, e, w * k, w * k, c, h.side); q = e; } };
+      let q = neck, v = out;
+      for (let i = 0; i < 6; i++) { v = V.norm(V.add(v, [Math.sin(G.t * 2 + i) * 0.08, -0.25, 0])); const e = V.add(q, V.mul(v, 0.085 * k)); e[1] = Math.max(e[1], floorAt(e[0], e[2]) + 0.03); B.beam(q, V.lerp(q, e, 0.65), 0.11 * k, 0.09 * k, ivory, h.side); B.beam(V.lerp(q, e, 0.65), e, 0.05 * k, 0.05 * k, sinew, h.side); q = e; }
+      for (let i = 0; i < 5; i++) { const off = V.mul(h.side, (i - 2) * 0.045 * k); hang(V.add(neck, off), out, 0.22 + (i % 3) * 0.09, 0.022, sinew, i * 1.7); }
+      const top = P[1].p, up2 = V.norm(V.sub(P[1].p, P[2].p));
+      B.beam(top, V.add(top, V.mul(up2, 0.16 * k)), 0.07 * k, 0.07 * k, ivory, h.side);
+      for (let i = 0; i < 4; i++) hang(V.add(top, V.mul(h.side, (i - 1.5) * 0.07 * k)), up2, 0.2, 0.022, sinew, i * 2.3);
+    }
+    for (const [n, bn] of this.bones.entries()) {
+      if (!bn.cut) bn.side = left;
+      let a = P[bn.a].p; const b = P[bn.b].p, plug = G.gore ? [0.6, 0.02, 0.04] : [0.93, 0.9, 0.82];
+      if (n === 0) { this.drawHead(B, bn, k, tint, t, talking, viewer); continue; }
+      const y = V.norm(V.sub(b, a)), upper = n === 1 || n === 3, end = n === 2 || n === 4, foot = n === 6 || n === 8;
+      if (upper && !bn.cut) a = V.sub(a, V.mul(y, 0.08));
+      B.beam(a, b, bn.w * k, bn.d * k, tint(L[bn.col]), bn.side);
+      const bone = (from, dir) => { const tip = V.add(from, V.mul(dir, 0.19 * k)); B.beam(from, tip, 0.065 * k, 0.065 * k, tint([0.95, 0.92, 0.8]), bn.side); B.beam(tip, V.add(tip, V.mul(dir, 0.045 * k)), 0.115 * k, 0.085 * k, tint([0.95, 0.92, 0.8]), bn.side); B.beam(from, V.add(from, V.mul(dir, 0.04 * k)), 0.21 * k, 0.21 * k, tint([0.5, 0.01, 0.03]), bn.side); };
+      if (G.gore && bn.cut) bone(a, V.mul(y, -1));
+      if (G.gore && this.bones.some((o, m) => m !== n && o.cut && o.sub[0] === bn.b)) bone(b, y);
+      if (bn.cut) B.beam(V.sub(a, V.mul(y, 0.04)), a, 0.15 * k, 0.15 * k, tint(plug), bn.side);
+      if (this.bones.some((o, m) => m !== n && o.cut && o.sub[0] === bn.b)) B.beam(b, V.add(b, V.mul(y, 0.05)), 0.15 * k, 0.15 * k, tint(plug), bn.side);
+      if (end) B.beam(b, V.add(b, V.mul(y, 0.11 * k)), 0.286 * k, 0.286 * k, tint(L.skin), bn.side);
+      if (foot) { let s = V.sub(bn.side, V.mul(y, V.dot(bn.side, y))); s = V.norm(s); const f = V.cross(y, s); B.obox(V.add(b, V.mul(f, 0.025 * k)), s, V.mul(y, -1), f, 0.318 * k, 0.16 * k, 0.37 * k, tint(L.shoe)); }
+    }
+  }
+  drawHead(B, bn, k, tint, t, talking, viewer) {
+    const L = this.look, a = this.pt[bn.a].p, b = this.pt[bn.b].p, hu = V.norm(V.sub(b, a));
+    let hl = V.sub(bn.side, V.mul(hu, V.dot(bn.side, hu))); hl = V.norm(V.len(hl) < 0.05 ? V.cross(hu, [0, 0, 1]) : hl);
+    const hf = V.cross(hl, hu), at = (x, y, z) => [b[0] + (hl[0] * x + hu[0] * y + hf[0] * z) * k, b[1] + (hl[1] * x + hu[1] * y + hf[1] * z) * k, b[2] + (hl[2] * x + hu[2] * y + hf[2] * z) * k];
+    const skin = this.face === 'furious' ? V.lerp(L.skin, [0.9, 0.12, 0.08], 0.4) : L.skin;
+    const box = (x, y, z, sx, sy, sz, c) => B.obox(at(x, y, z), hl, hu, hf, sx * k, sy * k, sz * k, tint(c));
+    // head with softened edges
+    box(0, 0, 0, 0.55, 0.42, 0.42, skin); box(0, 0, 0, 0.47, 0.52, 0.42, skin); box(0, 0, 0, 0.47, 0.42, 0.485, skin);
+    const H = L.hair, style = L.hairStyle;
+    if (style === 4) { box(0, 0.25, 0, 0.53, 0.1, 0.5, L.badge); box(0, 0.32, 0, 0.42, 0.07, 0.4, L.badge); box(0, 0.22, 0.31, 0.36, 0.04, 0.18, L.badge); box(0, 0.07, -0.22, 0.54, 0.26, 0.09, H); }
+    else {
+      box(0, 0.265, -0.01, 0.57, 0.11, 0.52, H); box(0, 0.07, -0.24, 0.57, 0.36, 0.08, H);
+      for (const s of [-1, 1]) box(s * 0.278, 0.13, -0.07, 0.04, 0.2, 0.34, H);
+      if (style === 0) { box(0.06, 0.245, 0.235, 0.44, 0.08, 0.07, H); box(-0.05, 0.34, 0.03, 0.4, 0.08, 0.36, H); }
+      if (style === 1) for (const [x, z, h] of [[-0.18, 0.1, 0.13], [0, 0.12, 0.2], [0.18, 0.1, 0.13], [-0.1, -0.12, 0.17], [0.11, -0.13, 0.15]]) box(x, 0.32 + h / 2, z, 0.13, h, 0.15, H);
+      if (style === 2) { box(0, -0.08, -0.25, 0.55, 0.44, 0.09, H); for (const s of [-1, 1]) box(s * 0.29, -0.05, -0.09, 0.05, 0.38, 0.24, H); box(0, 0.245, 0.235, 0.5, 0.07, 0.06, H); }
+      if (style === 3) { for (const s of [-1, 1]) box(s * 0.2, 0.39, -0.05, 0.17, 0.17, 0.17, H); box(-0.1, 0.24, 0.23, 0.3, 0.07, 0.06, H); }
+    }
+    if (bn.cut) box(0, -0.28, 0, 0.18, 0.05, 0.18, G.gore ? [0.6, 0.02, 0.04] : [0.93, 0.9, 0.82]);
+    let gx = 0, gy = 0;
+    if (viewer) { const d = V.norm(V.sub(viewer, b)), front = V.dot(d, hf); if (front > 0) { gx = V.dot(d, hl) * 1.7; gy = V.dot(d, hu) * 1.7; } }
+    drawFace(B, (x, y, z) => at(x * 1.04, y * 1.02, 0.243 + z), this.face || 'calm', { t, talking, gx, gy, seed: L.blink, shade: 1 - this.burn * 0.3, skin: tint(skin), wound: G.gore && this.wound });
+  }
+}
+// push a point out of the ground, pit walls, solids and the trampoline; returns impact speed
+function collidePoint(p, q, r) {
+  const was = pitAt(q[0], q[2]);
+  if (was && p[1] < -0.05) { p[0] = clamp(p[0], was.x0 + r, was.x1 - r); p[2] = clamp(p[2], was.z0 + r, was.z1 - r); }
+  p[0] = clamp(p[0], -76, 76); p[2] = clamp(p[2], -76, 76);
+  let hit = 0;
+  for (const s of SOLIDS) {
+    if (p[0] <= s[0] - r || p[0] >= s[3] + r || p[2] <= s[2] - r || p[2] >= s[5] + r || p[1] <= s[1] - r || p[1] >= s[4] + r) continue;
+    const d = [p[0] - (s[0] - r), s[3] + r - p[0], p[1] - (s[1] - r), s[4] + r - p[1], p[2] - (s[2] - r), s[5] + r - p[2]], m = Math.min(...d), i = d.indexOf(m);
+    const ax = i >> 1; p[ax] += i % 2 ? m : -m; q[ax] = p[ax] - (p[ax] - q[ax]) * 0.3;
+  }
+  const g = ground(p[0], p[2]);
+  if (Math.hypot(p[0] - TRAMP[0], p[2] - TRAMP[2]) < 2.2 && p[1] - r < 0.85 && p[1] > 0 && q[1] >= p[1]) {
+    const v = Math.max(0.14 * G.ts, (q[1] - p[1]) * 1.15); p[1] = 0.85 + r; q[1] = p[1] - Math.min(v, 0.34 * G.ts); return -1;
+  }
+  if (p[1] - r < g) {
+    hit = (q[1] - p[1]) * 60; p[1] = g + r;
+    q[0] += (p[0] - q[0]) * 0.28; q[2] += (p[2] - q[2]) * 0.28; q[1] = p[1] - (p[1] - q[1]) * -0.15;
+  }
+  return hit;
+}
+
+// Original cartoon faces that follow what is happening to each NPC.
+const INK = [0.09, 0.06, 0.1], WHITE = [0.98, 0.98, 1], MOUTH = [0.36, 0.07, 0.11], TONGUE = [0.95, 0.42, 0.46], TEAR = [0.4, 0.75, 1];
+// eyes: open | happy | squeeze | x | swirl. brow: [inner, outer] height. lid: how far the eyelid drops.
+const FACES = {
+  happy: { eyes: 'open', size: 1, pupil: 1.05, brow: [0.008, 0], mouth: 'grin' },
+  calm: { eyes: 'open', size: 0.94, pupil: 1, brow: [-0.012, 0.01], mouth: 'smile' },
+  bored: { eyes: 'open', size: 0.95, pupil: 0.95, lid: 0.45, brow: [-0.012, -0.012], mouth: 'flat' },
+  nervous: { eyes: 'open', size: 1.04, pupil: 0.8, brow: [0.032, -0.008], mouth: 'wavy' },
+  joy: { eyes: 'happy', brow: [0.028, 0.022], mouth: 'grin', big: 1.2 },
+  surprised: { eyes: 'open', size: 1.16, pupil: 0.72, brow: [0.042, 0.038], mouth: 'o' },
+  scared: { eyes: 'open', size: 1.2, pupil: 0.5, brow: [0.055, 0], mouth: 'yell', sweat: true },
+  hurt: { eyes: 'squeeze', brow: [-0.025, 0.02], mouth: 'grit' },
+  angry: { eyes: 'open', size: 0.9, pupil: 0.85, lid: 0.22, brow: [-0.055, 0.025], mouth: 'grit' },
+  sad: { eyes: 'open', size: 0.96, pupil: 1.2, brow: [0.042, -0.022], mouth: 'frown', tear: true },
+  dizzy: { eyes: 'swirl', brow: [0.035, -0.01], mouth: 'wavy' },
+  ko: { eyes: 'x', brow: null, mouth: 'tongue' },
+  crying: { eyes: 'weep', brow: [0.05, -0.028], mouth: 'wail', stream: true },
+  furious: { eyes: 'open', size: 0.92, pupil: 0.62, lid: 0.26, brow: [-0.072, 0.04], mouth: 'rage', vein: true },
+  terrified: { eyes: 'open', size: 1.24, pupil: 0.36, brow: [0.065, -0.005], mouth: 'yell', sweat: true, tear: true },
+};
+// at(x, y, z) maps head space to the world; z is the front of the face.
+function drawFace(B, at, name, o) {
+  const f = FACES[name] || FACES.calm, t = o.t, k = o.shade, c = (col) => V.mul(col, k);
+  const tri = (a, b, d, z, col, e) => B.tri(at(a[0], a[1], z), at(b[0], b[1], z), at(d[0], d[1], z), col, e);
+  const disc = (x, y, rx, ry, z, col, e = 0.8, n = 14) => {
+    for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832; tri([x, y], [x + Math.cos(a) * rx, y + Math.sin(a) * ry], [x + Math.cos(b) * rx, y + Math.sin(b) * ry], z, col, e); }
+  };
+  const line = (pts, w, z, col = INK) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * w / 2, ny = dx / l * w / 2;
+      tri([a[0] + nx, a[1] + ny], [a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], z, col, 1); tri([a[0] + nx, a[1] + ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], z, col, 1);
+    }
+    for (const p of pts) disc(p[0], p[1], w / 2, w / 2, z + 0.0004, col, 1, 6);
+  };
+  const curve = (x, y, w, bend, n = 8) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1; return [x + u * w, y + bend * (u * u - 0.5)]; });
+  const blink = f.eyes === 'open' && (t * 0.31 + o.seed) % 1 < 0.035;
+  for (const s of [-1, 1]) {
+    const x = s * 0.108, y = 0.028;
+    if (f.eyes === 'open') {
+      if (blink) { line(curve(x, y, 0.052, 0.022), 0.022, 0.006); continue; }
+      const rx = 0.06 * f.size, ry = 0.074 * f.size, pr = 0.035 * f.pupil, shake = name === 'scared' ? Math.sin(t * 31 + s) * 0.006 : 0;
+      disc(x, y, rx + 0.012, ry + 0.012, 0.002, c(INK), 1); disc(x, y, rx, ry, 0.004, c(WHITE));
+      const px = x + clamp(o.gx, -1, 1) * (rx - pr) * 0.9 + shake, py = y + clamp(o.gy, -1, 1) * (ry - pr) * 0.8 - (f.lid ? 0.012 : 0);
+      disc(px, py, pr, pr * 1.12, 0.006, c(INK), 1); disc(px - pr * 0.32, py + pr * 0.38, pr * 0.3, pr * 0.3, 0.008, c(WHITE), 1, 8);
+      if (f.lid) { // eyelid in skin colour
+        const top = y + ry + 0.016, edge = y + ry - ry * 2 * f.lid, w = rx + 0.015, tilt = name === 'angry' || name === 'furious' ? s * 0.028 : 0;
+        tri([x - w, top], [x + w, edge + tilt], [x + w, top], 0.0085, o.skin, 0); tri([x - w, top], [x - w, edge - tilt], [x + w, edge + tilt], 0.0085, o.skin, 0);
+        line([[x - w, edge - tilt], [x + w, edge + tilt]], 0.018, 0.009);
+      }
+    } else if (f.eyes === 'happy') line(curve(x, y + 0.01, 0.058, -0.064), 0.028, 0.006);
+    else if (f.eyes === 'weep') line([[x + s * 0.062, y - 0.022], [x + s * 0.012, y + 0.014], [x - s * 0.05, y + 0.026]], 0.028, 0.006);
+    else if (f.eyes === 'squeeze') line([[x + s * 0.05, y + 0.052], [x - s * 0.045, y + 0.004], [x + s * 0.05, y - 0.045]], 0.027, 0.006);
+    else if (f.eyes === 'x') { line([[x - 0.044, y + 0.044], [x + 0.044, y - 0.044]], 0.026, 0.006); line([[x - 0.044, y - 0.044], [x + 0.044, y + 0.044]], 0.026, 0.0075); }
+    else { // swirl
+      disc(x, y, 0.072, 0.072, 0.002, c(INK), 1); disc(x, y, 0.061, 0.061, 0.004, c(WHITE));
+      line(Array.from({ length: 22 }, (_, i) => { const a = i * 0.62 * s - t * 7 * s, r = 0.005 + i * 0.0023; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; }), 0.011, 0.006);
+    }
+    if (f.brow) { const raise = f.eyes === 'open' ? (f.size - 1) * 0.074 : 0; line([[s * 0.052, 0.128 + f.brow[0] + raise], [s * 0.11, 0.14 + (f.brow[0] + f.brow[1]) / 2 + raise], [s * 0.168, 0.128 + f.brow[1] + raise]], 0.028, 0.012); }
+  }
+  // mouth
+  const y = -0.112, chat = o.talking ? Math.abs(Math.sin(t * 15) * 0.7 + Math.sin(t * 9.3) * 0.3) : 0;
+  const bowl = (w, h, top) => { // open D-shaped mouth with teeth and tongue
+    const n = 12, edge = Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI + i / n * Math.PI; return [Math.cos(a) * w, top + Math.sin(a) * h]; });
+    for (let i = 0; i < n; i++) tri([0, top], edge[i], edge[i + 1], 0.004, c(MOUTH), 0.8);
+    disc(0, top - h * 0.7, w * 0.46, h * 0.24, 0.006, c(TONGUE));
+    const tw = w * 0.78, th = Math.min(0.022, h * 0.3);
+    tri([-tw, top - 0.002], [tw, top - 0.002], [tw * 0.92, top - th], 0.008, c(WHITE), 0.8); tri([-tw, top - 0.002], [tw * 0.92, top - th], [-tw * 0.92, top - th], 0.008, c(WHITE), 0.8);
+    line([...edge, edge[0]], 0.018, 0.009);
+  };
+  const m = f.mouth, big = f.big || 1;
+  if (o.talking && (m === 'smile' || m === 'grin' || m === 'flat' || m === 'wavy' || m === 'frown')) { if (chat < 0.18) line(curve(0, y, 0.07, m === 'frown' ? -0.035 : 0.025), 0.022, 0.006); else bowl(0.068 + chat * 0.02, 0.022 + chat * 0.06, y + 0.026); }
+  else if (m === 'grin') bowl(0.098 * big, 0.08 * big, y + 0.03);
+  else if (m === 'smile') line(curve(0, y, 0.085, 0.045), 0.024, 0.006);
+  else if (m === 'flat') line([[-0.066, y], [0.066, y]], 0.022, 0.006);
+  else if (m === 'frown') line(curve(0, y - 0.008, 0.078, -0.052), 0.024, 0.006);
+  else if (m === 'wavy') line(Array.from({ length: 13 }, (_, i) => [-0.09 + i * 0.015, y + Math.sin(i * 1.55 + (name === 'dizzy' ? t * 6 : 0)) * 0.015]), 0.019, 0.006);
+  else if (m === 'o') { const r = 0.036 + chat * 0.014; disc(0, y - 0.006, r + 0.012, r * 1.25 + 0.012, 0.002, c(INK), 1); disc(0, y - 0.006, r, r * 1.25, 0.004, c(MOUTH)); }
+  else if (m === 'yell') { const h = 0.062 + Math.abs(Math.sin(t * 13)) * 0.016; disc(0, y - 0.016, 0.086, h + 0.012, 0.002, c(INK), 1); disc(0, y - 0.016, 0.074, h, 0.004, c(MOUTH)); disc(0, y - 0.016 - h * 0.55, 0.045, h * 0.32, 0.006, c(TONGUE)); disc(0, y - 0.016 + h * 0.66, 0.048, h * 0.2, 0.006, c(WHITE)); }
+  else if (m === 'grit') {
+    const w = 0.088, h = 0.034;
+    tri([-w, y + h], [w, y + h], [w * 0.86, y - h], 0.004, c(WHITE), 0.8); tri([-w, y + h], [w * 0.86, y - h], [-w * 0.86, y - h], 0.004, c(WHITE), 0.8);
+    line([[-w, y + h], [w, y + h], [w * 0.86, y - h], [-w * 0.86, y - h], [-w, y + h]], 0.016, 0.006); line([[-w * 0.93, y], [w * 0.93, y]], 0.009, 0.0075);
+    for (const x of [-0.044, 0, 0.044]) line([[x, y + h], [x, y - h]], 0.009, 0.009);
+  } else if (m === 'wail') {
+    const h = 0.064 + Math.abs(Math.sin(t * 8 + o.seed * 9)) * 0.022, base = y - 0.048, n = 12, edge = Array.from({ length: n + 1 }, (_, i) => { const a = i / n * Math.PI; return [Math.cos(a) * 0.085, base + Math.sin(a) * h]; });
+    for (let i = 0; i < n; i++) tri([0, base], edge[i], edge[i + 1], 0.004, c(MOUTH), 0.8);
+    disc(0, base + 0.015, 0.042, 0.015, 0.006, c(TONGUE)); line([...edge, edge[0]], 0.019, 0.008);
+  } else if (m === 'rage') {
+    const open = 0.042 + chat * 0.018 + Math.abs(Math.sin(t * 6)) * 0.006, w = 0.1, box = [[-w * 0.74, y + open], [w * 0.74, y + open], [w, y - open], [-w, y - open]];
+    tri(box[0], box[1], box[2], 0.004, c(MOUTH), 0.8); tri(box[0], box[2], box[3], 0.004, c(MOUTH), 0.8);
+    for (const [yy, d] of [[y + open - 0.012, 1], [y - open + 0.012, -1]]) for (let i = -3; i <= 3; i++) tri([i * 0.021 - 0.01, yy + d * 0.012], [i * 0.021 + 0.01, yy + d * 0.012], [i * 0.021, yy - d * 0.014], 0.007, c(WHITE), 0.8);
+    line([...box, box[0]], 0.019, 0.009);
+  } else if (m === 'tongue') { disc(0.036, y - 0.032, 0.032, 0.042, 0.004, c(TONGUE)); line(curve(0, y, 0.082, -0.016), 0.022, 0.007); }
+  if (f.sweat) { const d = (t * 0.9 + o.seed) % 1; disc(0.215, 0.14 - d * 0.1, 0.022, 0.033, 0.013, c(TEAR), 1, 8); }
+  if (f.stream) for (const s of [-1, 1]) {
+    line([[s * 0.13, 0.012], [s * 0.145, -0.085], [s * 0.15, -0.2]], 0.034, 0.011, TEAR);
+    const d = (t * 1.3 + o.seed + (s > 0 ? 0.5 : 0)) % 1; disc(s * (0.155 + d * 0.02), -0.2 - d * 0.13, 0.018, 0.027, 0.013, c(TEAR), 1, 8);
+  }
+  if (f.vein) { const p = 1 + Math.sin(t * 8) * 0.12, red = [0.95, 0.08, 0.08]; for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) line([[0.19 + a * 0.016 * p, 0.2 + b * 0.05 * p], [0.19 + a * 0.016 * p, 0.2 + b * 0.016 * p], [0.19 + a * 0.05 * p, 0.2 + b * 0.016 * p]], 0.014, 0.012, red); }
+  if (o.wound) { const red = [0.6, 0.02, 0.04]; line([[0.165, -0.035], [0.215, -0.075]], 0.014, 0.01, red); line([[-0.17, 0.215], [-0.163, 0.17], [-0.166, 0.14]], 0.017, 0.013, red); disc(-0.166, 0.128, 0.014, 0.018, 0.0135, red, 1, 8); disc(0.2, -0.1, 0.012, 0.012, 0.012, red, 1, 6); }
+  if (f.tear) { const d = (t * 0.7 + o.seed) % 1; disc(-0.125, -0.055 - d * 0.1, 0.017, 0.027, 0.013, c(TEAR), 1, 8); }
+}
+// which face an NPC should be wearing right now
+const SHOW = ['happy', 'surprised', 'angry', 'furious', 'sad', 'crying', 'scared', 'terrified', 'dizzy', 'joy'];
+const LEAN = { brave: { fear: 0.7, anger: 1.4, sad: 0.9 }, nervous: { fear: 1.45, anger: 0.7, sad: 1 }, sassy: { fear: 0.9, anger: 1.4, sad: 0.8 }, cheerful: { fear: 0.9, anger: 0.7, sad: 1.45 } };
+function moodOf(n) {
+  if (!n.alive) return 'ko';
+  if (n.showT > 0) return SHOW[clamp((10 - n.showT) | 0, 0, 9)];
+  if (n.hurtT > 0) return 'hurt';
+  if (n.surpriseT > 0) return 'surprised';
+  if (n.mode === 'strapped') return n.persona === 'brave' && Rocket.state !== 'fly' ? 'calm' : 'terrified';
+  if (n.melting || n.mode === 'eaten' || n.mode === 'mouth') return 'terrified';
+  if (n.mode === 'held') return n.feel.fear > 60 ? 'terrified' : 'scared';
+  if (n.state === 'flee') return 'scared';
+  if (n.body.burn >= 1 || n.mode === 'getup') return 'dizzy';
+  if (n.mode === 'rag') return n.body.speed() > 3 ? 'scared' : n.feel.sad > 55 ? 'crying' : 'dizzy';
+  if (n.joyT > 0 || n.state === 'dance') return 'joy';
+  let top = null, v = 25;
+  for (const k of ['fear', 'anger', 'sad']) { const w = n.feel[k] * LEAN[n.persona][k]; if (w > v) { v = w; top = k; } }
+  if (top) return { fear: ['nervous', 'terrified'], anger: ['angry', 'furious'], sad: ['sad', 'crying'] }[top][v > 62 ? 1 : 0];
+  if (n.sadT > 0 || n.legs < 2) return 'sad';
+  if (n.mem.cuts + n.mem.throws >= 3 && !n.mem.forgave) return 'angry';
+  return { brave: 'calm', nervous: 'nervous', sassy: 'bored', cheerful: 'happy' }[n.persona];
+}
+
+// NPC brains: a small offline AI with moods, memory and things to say.
+const NAMES = ['Bob', 'Timmy', 'Max', 'Luna', 'Rex', 'Pip', 'Zoe', 'Gus', 'Nina', 'Chuck', 'Milo', 'Daisy'];
+const PERSONAS = {
+  brave: { pitch: 0.75, rate: 1.0, hello: ['Hey there. Name the challenge.', 'You look like trouble. I like it.'], hurt: ['Ha! Just a scratch!', 'You will have to do better than that!'], scared: ['I am not scared. I am strategically running!'], idle: ['I could totally beat that dinosaur.', 'Is that all this island has got?'] },
+  nervous: { pitch: 1.35, rate: 1.15, hello: ['Oh! Um, hi. Please be nice.', 'H-hello. Is that a weapon?'], hurt: ['Ow ow ow! Not again!', 'Why me? Why is it always me?'], scared: ['Nope nope nope nope!', 'Somebody help!'], idle: ['Did the ground just growl?', 'I should have stayed in bed.'] },
+  sassy: { pitch: 1.1, rate: 1.05, hello: ['Oh great, the tall one is back.', 'What do you want now?'], hurt: ['Excuse me! I was using that!', 'Wow. Really mature.'], scared: ['I do not get paid enough for this!'], idle: ['Ten out of ten island. Would not visit again.', 'I can see your crosshair, you know.'] },
+  cheerful: { pitch: 1.5, rate: 1.1, hello: ['Hi friend! Best day ever!', 'Yay, a visitor!'], hurt: ['Whoopsie! That tickled!', 'Ow! Still smiling though!'], scared: ['Fun run time! Aaaaah!'], idle: ['La la la, what a lovely lava pit.', 'I love trampolines!'] },
+};
+const LINES = {
+  grab: ['Hey! Put me down!', 'Whoa, I can see my house!', 'Careful, I am fragile!'], throw: ['Wheeeeeee!', 'Not the faaaace!', 'I can flyyyy!'],
+  lava: ['Hot hot hot!', 'The floor really is lava!'], acid: ['Ew, it is all fizzy!', 'My outfit is ruined!'], spider: ['Why is it so hairy?!', 'Nice spider. Good spider. Aaaah!'],
+  dino: ['That is a big lizard!', 'I am not a snack!'], dragon: ['It is breathing fire! Why is it breathing fire?!'], strap: ['Is this thing safety tested?', 'I did not sign up to be an astronaut!'],
+  noarm: ['My arm! I need that for waving!', 'Well, that popped right off.'], noleg: ['My leg! I guess I hop now.', 'Has anyone seen my leg?'], crawl: ['No legs, no problem. Crawling is fine.'],
+  beg: ['Please put that down!', 'Stay away from me!', 'Not again. Please!'],
+  cry: ['Waaah! I want to go home.', 'Why are you so mean to me?', 'That really, really hurts.', 'I cannot stop crying.'],
+  rage: ['I am so mad at you!', 'That is it! We are not friends!', 'You will be sorry for that!', 'Stop it right now!'],
+  witness: ['Oh no! What did you do to them?', 'I saw that! That was horrible!', 'Am I next? Please say no.', 'Leave my friend alone!'],
+  gloom: ['I do not like this island.', 'I miss my home.', 'Nobody ever asks if I am okay.', 'Today is the worst.'],
+  jokes: ['Why did the ragdoll cross the road? Somebody threw it.', 'I tried to hold myself together, but you had a sword.', 'What is my favourite exercise? Falling.'],
+};
+const floorAt = (x, z) => Math.abs(x - PAD[0]) < 3 && Math.abs(z - PAD[2]) < 3 ? 0.5 : ground(x, z);
+let uid = 0;
+class NPC {
+  constructor(x, z) {
+    const n = uid++, persona = Object.keys(PERSONAS)[n % 4];
+    this.name = NAMES[n % NAMES.length]; this.persona = persona; this.P = PERSONAS[persona];
+    const look = { skin: pick([[0.96, 0.76, 0.6], [0.68, 0.47, 0.33], [1, 0.87, 0.72], [0.84, 0.6, 0.42], [0.5, 0.33, 0.23]]), shirt: pick([[0.1, 0.45, 0.85], [0.85, 0.22, 0.2], [0.2, 0.65, 0.35], [0.55, 0.3, 0.75], [0.95, 0.55, 0.1], [0.12, 0.65, 0.7]]), pants: pick([[0.2, 0.22, 0.3], [0.35, 0.5, 0.25], [0.45, 0.32, 0.22], [0.15, 0.3, 0.55]]), hair: pick([[0.2, 0.12, 0.08], [0.85, 0.65, 0.2], [0.55, 0.2, 0.1], [0.1, 0.1, 0.12]]), shoe: [0.14, 0.13, 0.15], badge: [1, 0.95, 0.5], blink: Math.random(), style: (n + (n >> 2)) % 4, hairStyle: n % 5, stains: [] };
+    this.body = new Ragdoll(x, ground(x, z), z, look);
+    this.x = x; this.z = z; this.y = ground(x, z); this.yaw = rnd(0, 6.28); this.home = [x, z];
+    this.mode = 'stand'; this.state = 'idle'; this.timer = rnd(1, 3); this.phase = 0; this.still = 0; this.blend = 0; this.air = 0;
+    this.mem = { cuts: 0, throws: 0, chats: 0, met: false };
+    this.feel = { fear: 0, anger: 0, sad: 0 }; this.bleeds = []; this.gloom = rnd(8, 30); this.bubble = ''; this.bubbleT = 0; this.sayCool = 0; this.id = n;
+  }
+  get alive() { return this.body.has(0); }
+  get legs() { return this.body.halved ? 0 : (this.body.has(5, 6) ? 1 : 0) + (this.body.has(7, 8) ? 1 : 0); }
+  get hip() { return this.body.pt[2].p; }
+  say(text, force) {
+    if (!this.alive || (!force && this.sayCool > 0)) return;
+    this.sayCool = 3.2; this.bubble = text; this.bubbleT = Math.max(2.4, text.length * 0.07);
+    const d = G.player ? V.dist(this.hip, G.player.pos) : 0;
+    const m = this.alive ? moodOf(this) : 'calm', [kp, kr] = { crying: [1.15, 0.82], furious: [0.78, 1.18], terrified: [1.28, 1.25], sad: [0.95, 0.85], angry: [0.88, 1.08] }[m] || [1, 1];
+    if (d < 35 || force) Snd.speak(text, this.P.pitch * kp, this.P.rate * kr);
+  }
+  emote(fear, anger, sad) { const f = this.feel; f.fear = clamp(f.fear + fear, 0, 100); f.anger = clamp(f.anger + anger, 0, 100); f.sad = clamp(f.sad + sad, 0, 100); }
+  // a few drops, a stain on the shirt and a scratch on the face
+  wound(at, drops) {
+    if (!G.gore) return;
+    this.body.wound = true; const st = this.body.look.stains;
+    if (st.length < 6 && Math.random() < 0.7) st.push([rnd(0.15, 0.95), rnd(-0.27, 0.27), rnd(0.035, 0.085)]);
+    G.bleed(at, drops);
+  }
+  rip(part) {
+    const b = this.body;
+    if (part === 'half') {
+      if (!b.halve()) return false;
+      this.ragdoll(); this.mem.cuts++; Snd.play('snap', G.near(this.hip)); Snd.scream(G.near(this.hip), this.P.pitch);
+      this.wound(b.pt[2].p, 25); this.bleeds.push({ i: 2, t: 8 }, { i: 9, t: 6 }, { i: 12, t: 6 });
+      if (this.alive) this.say(pick(['My legs! They are over there! Holy shit!', 'You ripped me in half, you bastard!']), true);
+    } else {
+      const k = { head: [0], arm: [1, 3], hand: [2, 4], leg: [5, 7] }[part].find((i) => !b.bones[i].cut);
+      if (k === undefined || !this.sever(k)) return false;
+    }
+    const near = G.npcs.filter((n) => n !== this && n.alive && n.mode === 'stand' && V.dist(n.hip, this.hip) < 11);
+    const what = { head: ['Their HEAD! You ripped off their head!', 'Holy shit, the head came off!'], arm: ['You tore their arm off!', 'Put that arm back, you psycho!'], hand: ['Not their hand! What the hell?!', 'They needed that hand!'], leg: ['You ripped their leg off!', 'Oh crap, there goes a leg!'], half: ['You tore them in HALF?!', 'Oh hell no. They are in two pieces!'] }[part];
+    for (const n of near) { n.emote(50, 15, 30); n.surpriseT = 1; }
+    if (near.length) pick(near).say(pick(what), true);
+    return true;
+  }
+  react(kind) {
+    if (this.alive && ['hurt', 'throw', 'lava', 'acid', 'spider', 'dino', 'dragon'].includes(kind)) Snd.scream(G.near(this.hip), this.P.pitch);
+    const E = { grab: [14, 6, 0], throw: [30, 16, 8], hurt: [14, 20, 16], noarm: [25, 20, 35], noleg: [25, 20, 40], crawl: [25, 15, 45], lava: [90, 0, 30], acid: [90, 0, 30], spider: [90, 0, 20], dino: [60, 5, 10], dragon: [70, 10, 10], strap: [45, 10, 10] }[kind];
+    if (E) this.emote(...E);
+    const set = (k, v) => { this[k] = Math.max(this[k] || 0, v); };
+    if (kind === 'hurt' || kind === 'noarm' || kind === 'noleg') set('hurtT', 1.5); else if (kind === 'grab') set('surpriseT', 0.8); else if (kind === 'hello') set('joyT', 1.6); else if (kind === 'throw') this.hurtT = 0;
+  }
+  event(kind, force) {
+    const SWEAR = { hurt: ['Ow, shit!', 'What the hell, man?!', 'Son of a bitch, that hurt!', 'You asshole!'], noarm: ['My damn arm!', 'Shit, I needed that arm!'], noleg: ['My freaking leg! Oh shit!', 'Are you kidding me, you bastard?!'], crawl: ['This is bullshit.', 'Crawling. Damn it.'], throw: ['Oh shiiiit!', 'Put me down, dammit!'], lava: ['Hot! Hot! Shit, hot!'], acid: ['Oh hell, it burns!'], spider: ['Hell no! Not the spider!'], dino: ['Oh crap, a freaking dinosaur!'], dragon: ['Holy shit, a dragon!'] };
+    this.react(kind);
+    this.say(pick(Object.hasOwn(SWEAR, kind) ? SWEAR[kind] : kind === 'hurt' || kind === 'scared' || kind === 'hello' || kind === 'idle' ? this.P[kind] : LINES[kind]), force);
+  }
+  ragdoll() { if (this.mode === 'stand' || this.mode === 'getup') { this.mode = 'rag'; } this.still = 0; }
+  sever(k, push) {
+    const stump = this.body.bones[k].a;
+    if (!this.body.cut(k, push)) return false;
+    this.ragdoll(); this.mem.cuts++; Snd.play('snap', G.near(this.hip)); Snd.scream(G.near(this.hip), this.P.pitch);
+    const end = this.body.bones[k].a;
+    if (G.gore) for (let i = 0; i < 14; i++) { const isBone = i < 6; G.particle({ p: this.body.pt[stump].p, v: [rnd(-3.5, 3.5), rnd(1, 5), rnd(-3.5, 3.5)], col: isBone ? [0.95, 0.92, 0.8] : pick([[0.6, 0.02, 0.04], [0.8, 0.2, 0.2]]), size: isBone ? rnd(0.07, 0.13) : rnd(0.09, 0.16), life: rnd(3, 6), grav: 10, e: 0.35, chunk: true }); }
+    this.wound(this.body.pt[stump].p, 10); this.bleeds.push({ i: stump, t: 7 }, { i: end, t: 5 });
+    this.emote(20, 10, 15); G.witness(this);
+    for (let i = 0; i < 9; i++) G.spark(this.body.pt[this.body.bones[k].a].p, pick([[1, 0.9, 0.3], [1, 1, 1], this.body.look.shirt]), 3, 0.07);
+    if (!this.alive) { this.body.ko = true; this.bubble = ''; return true; }
+    this.event(k < 5 ? (this.mem.cuts % 2 ? 'noarm' : 'hurt') : this.legs ? 'noleg' : 'crawl', true);
+    return true;
+  }
+  // pose targets in local space: x = the NPC's left, y = up, z = forward
+  pose(t) {
+    // poses are written for narrow shoulders, then the arms are moved out to the block torso
+    const side = (i) => (i >= 3 && i <= 5 ? 0.16 : i >= 6 && i <= 8 ? -0.16 : 0), widen = (a) => a.map((v, i) => [v[0] + side(i), v[1], v[2]]);
+    const o = POSE.map((v, i) => [v[0] - side(i), v[1], v[2]]), set = (i, x, y, z) => { o[i] = [x, y, z]; }, legs = this.legs, w = this.phase, moving = this.moving;
+    if (legs === 0) {
+      const c = [[0, 0.52, 0.56], [0, 0.38, 0.3], [0, 0.22, -0.28], [0.34, 0.36, 0.24], [0.46, 0.14, 0.45], [0.4, 0.09, 0.72], [-0.34, 0.36, 0.24], [-0.46, 0.14, 0.45], [-0.4, 0.09, 0.72], [0.16, 0.2, -0.3], [0.17, 0.13, -0.7], [0.17, 0.09, -1.1], [-0.16, 0.2, -0.3], [-0.17, 0.13, -0.7], [-0.17, 0.09, -1.1]].map((v) => v.slice());
+      const s = moving ? Math.sin(w) * 0.18 : 0; c[5][2] += s; c[8][2] -= s; c[4][2] += s / 2; c[7][2] -= s / 2; return widen(c);
+    }
+    const sw = moving ? Math.sin(w) : 0, lift = (v) => Math.max(0, v) * 0.16;
+    if (moving) { o[10] = [0.17, 0.49 + lift(sw) * 0.5, sw * 0.2]; o[11] = [0.17, 0.08 + lift(Math.cos(w)), sw * 0.36]; o[13] = [-0.17, 0.49 + lift(-sw) * 0.5, -sw * 0.2]; o[14] = [-0.17, 0.08 + lift(-Math.cos(w)), -sw * 0.36]; o[4] = [0.43, 1.16, -sw * 0.18]; o[5] = [0.46, 0.88, -sw * 0.34]; o[7] = [-0.43, 1.16, sw * 0.18]; o[8] = [-0.46, 0.88, sw * 0.34]; }
+    else { const b = Math.sin(t * 2 + this.id) * 0.008; for (const i of [0, 1, 3, 6]) o[i][1] += b; }
+    if (this.state === 'flee') { set(4, 0.55, 1.62, 0.1); set(5, 0.5, 1.92 + Math.sin(t * 14) * 0.08, 0.14); set(7, -0.55, 1.62, 0.1); set(8, -0.5, 1.92 - Math.sin(t * 14) * 0.08, 0.14); }
+    if (this.state === 'dance') { const s = Math.sin(t * 7), c = Math.cos(t * 7); for (const i of [0, 1, 3, 6]) o[i][0] += s * 0.12; o[2][0] -= s * 0.07; set(4, 0.62, 1.45 + s * 0.2, 0.1); set(5, 0.66, 1.78 + s * 0.22, 0.2); set(7, -0.62, 1.45 - s * 0.2, 0.1); set(8, -0.66, 1.78 - s * 0.22, 0.2); o[11][1] += Math.max(0, c) * 0.14; o[14][1] += Math.max(0, -c) * 0.14; }
+    if (this.state === 'wave') { set(7, -0.62, 1.55, 0.05); set(8, -0.6 + Math.sin(t * 10) * 0.16, 1.88, 0.08); }
+    if (this.state === 'sit') { for (let i = 0; i < 9; i++) o[i][1] -= 0.68; o[2][1] -= 0.68; o[9][1] = o[12][1] = 0.22; set(10, 0.2, 0.26, 0.42); set(11, 0.2, 0.09, 0.8); set(13, -0.2, 0.26, 0.42); set(14, -0.2, 0.09, 0.8); o[2][1] = 0.25; }
+    if (this.state === 'idle' || this.state === 'wave') {
+      const f = this.feel, both = (e, h) => { set(4, e[0], e[1], e[2]); set(7, -e[0], e[1], e[2]); set(5, h[0], h[1], h[2]); set(8, -h[0], h[1], h[2]); };
+      if (this.cowering || f.fear > 60) { both([0.46, 1.18, 0.22], [0.24, 1.34, 0.44]); const sh = Math.sin(t * 34) * 0.014; for (const i of [0, 1, 3, 6]) { o[i][0] += sh; o[i][1] -= 0.05; o[i][2] -= 0.05; } }
+      else if (f.sad > 60) { both([0.43, 1.12, 0.16], [0.14, 1.2, 0.42]); o[0][2] += 0.09; o[0][1] -= 0.05 + Math.abs(Math.sin(t * 7)) * 0.02; }
+      else if (f.anger > 60) { both([0.55, 1.18, -0.14], [0.55, 0.96, 0.14]); if (!moving) o[11][1] += Math.max(0, Math.sin(t * 9)) * 0.16; o[0][2] += 0.04; }
+    }
+    if (legs === 1) { const hop = moving ? Math.abs(Math.sin(w)) * 0.22 : 0; for (const v of o) v[1] += hop; }
+    return widen(o);
+  }
+  world(o) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return [this.x + c * o[0] + s * o[2], this.y + o[1], this.z - s * o[0] + c * o[2]]; }
+  moveTo(tx, tz, speed, dt) {
+    const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
+    if (d < 0.3) return true;
+    this.yaw = Math.atan2(dx, dz);
+    const legs = this.legs, v = speed * (legs === 2 ? 1 : legs === 1 ? 0.55 : 0.28), nx = this.x + dx / d * v * dt, nz = this.z + dz / d * v * dt;
+    if (pitAt(nx + dx / d * 0.8, nz + dz / d * 0.8) || SOLIDS.some((s) => s[4] > ground(nx, nz) + 0.6 && s[1] < ground(nx, nz) + 1.6 && nx > s[0] - 0.4 && nx < s[3] + 0.4 && nz > s[2] - 0.4 && nz < s[5] + 0.4) || Math.abs(nx) > 66 || Math.abs(nz) > 66 || (this.state === 'flee' && Math.hypot(this.x - DINO_HOME[0], this.z - DINO_HOME[2]) <= 16 && Math.hypot(nx - DINO_HOME[0], nz - DINO_HOME[2]) > 16)) return 'blocked';
+    this.x = nx; this.z = nz; this.moving = true; this.phase += dt * speed * 3.4;
+    return false;
+  }
+  think(dt, t) {
+    this.moving = false; this.timer -= dt;
+    const pl = G.player.pos, dp = Math.hypot(pl[0] - this.x, pl[2] - this.z), threat = G.threat(this);
+    if (threat) {
+      if (this.state !== 'flee') this.event(threat.kind === 'dino' ? 'dino' : threat.kind === 'dragon' ? 'dragon' : 'scared');
+      this.state = 'flee'; this.timer = 1.5; this.from = threat.at;
+    }
+    if (dp < 7 && !this.mem.met) { this.mem.met = true; this.state = 'wave'; this.timer = 1.6; this.event('hello'); }
+    const armed = ['sword', 'axe', 'saw', 'hammer', 'bomb'].includes(WEAPONS[G.weapon][0]), wary = this.mem.cuts + this.mem.throws > 0 || this.persona === 'nervous';
+    this.cowering = false;
+    if (armed && wary && dp < 3.6 && this.state !== 'flee' && this.state !== 'dance') {
+      this.emote(22 * dt, 0, 0); this.cowering = this.feel.fear > 30;
+      if (this.cowering) { if (this.sayCool <= 0 && Math.random() < dt * 0.8) this.event('beg'); if (dp < 2.4) { this.moveTo(this.x * 2 - pl[0], this.z * 2 - pl[2], 1.3, dt); this.yaw = Math.atan2(pl[0] - this.x, pl[2] - this.z); } }
+    }
+    if (this.cowering) { this.timer = Math.max(this.timer, 0.5); if (this.state === 'wander') this.state = 'idle'; this.yaw = Math.atan2(pl[0] - this.x, pl[2] - this.z); }
+    else if (this.state === 'flee') {
+      let a = Math.atan2(this.x - this.from[0], this.z - this.from[2]) + (this.dodge || 0);
+      if (this.moveTo(this.x + Math.sin(a) * 4, this.z + Math.cos(a) * 4, 4.2, dt) === 'blocked') this.dodge = (this.dodge || 0) + 1.3;
+      if (this.timer <= 0) { this.state = 'idle'; this.timer = 2; this.dodge = 0; }
+    } else if (this.state === 'follow') {
+      if (dp > 2.6) this.moveTo(pl[0], pl[2], 3.6, dt); else this.yaw = Math.atan2(pl[0] - this.x, pl[2] - this.z);
+    } else if (this.state === 'wander') {
+      const r = this.moveTo(this.target[0], this.target[1], 1.6, dt);
+      if (r || this.timer <= 0) { this.state = 'idle'; this.timer = rnd(1.5, 4); }
+    } else {
+      if (dp < 6 && this.state !== 'dance') this.yaw = Math.atan2(pl[0] - this.x, pl[2] - this.z);
+      if (this.timer <= 0) {
+        if (this.state === 'idle' && Math.random() < 0.7) { this.state = 'wander'; this.target = [this.home[0] + rnd(-8, 8), this.home[1] + rnd(-8, 8)]; this.timer = 7; }
+        else { this.state = 'idle'; this.timer = rnd(2, 4); if (Math.random() < 0.35 && dp < 14) this.event('idle'); }
+      }
+    }
+    this.y = floorAt(this.x, this.z) + (this.jump > 0 ? Math.sin((1 - this.jump) * Math.PI) * 0.9 : 0);
+    if (this.jump > 0) this.jump -= dt * 1.8;
+  }
+  // Offline "AI" chat: match what the player typed, remembering what they did before.
+  hear(text) {
+    if (!this.alive) return;
+    const SL = { ion: 'i do not', istg: 'i swear', ngl: 'not going to lie', tbh: 'to be honest', iykyk: 'if you know you know', wyd: 'what are you doing', wsp: 'hello', yurr: 'hello', ight: 'okay now', aight: 'okay now', boutta: 'about to', tryna: 'trying to', frfr: 'fr', ongod: 'ong', u: 'you', ur: 'your', r: 'are', pls: 'please', plz: 'please', thx: 'thanks', ty: 'thanks', sry: 'sorry', mb: 'sorry', wya: 'where are you', hbu: 'how are you', hru: 'how are you', wassup: 'hello', sup: 'hello', wsg: 'hello', heya: 'hello', cya: 'bye', gtg: 'bye', trash: 'stupid', mid: 'stupid', goofy: 'dumb', dawg: 'friend', bruh: 'bro', finna: 'going to', gonna: 'going to', wanna: 'want to', ya: 'you', dis: 'this' };
+    const s = text.toLowerCase().replace(/[a-z']+/g, (w) => (Object.hasOwn(SL, w) ? SL[w] : w)), has = (re) => re.test(s), m = this.mem, say = (x) => this.say(x, true), hurt = m.cuts + m.throws;
+    m.chats++; this.yaw = Math.atan2(G.player.pos[0] - this.x, G.player.pos[2] - this.z);
+    const obey = (state, line) => { if (this.mode !== 'stand') return say('Give me a second to get up!'); if ((hurt > 3 && !m.forgave) || this.feel.anger > 50) return say('After what you did? Say sorry first.'); this.state = state; this.timer = state === 'dance' || state === 'sit' ? 9 : 2; say(line); };
+    if (has(/face|expression/)) { this.showT = 10; say('Watch this!'); }
+    else if (has(/boo\b|boo!|scare|run/)) { this.emote(75, 0, 0); this.surpriseT = 0.6; say(pick(['Aaah! Do not do that!', 'You scared me so much!'])); }
+    else if (has(/go away|leave/)) { this.emote(0, 0, 70); this.event('cry', true); }
+    else if (has(/calm|okay now|relax/)) { this.feel.fear *= 0.2; this.feel.anger *= 0.6; this.feel.sad *= 0.6; say('Okay. Deep breaths.'); }
+    else if (has(/stupid|ugly|dumb|hate/)) { this.emote(0, 45, 30); say(pick(['Hey, screw you!', 'Well, you are a dumbass.', 'Damn. That was mean.'])); }
+    else if (has(/sorry|apolog/)) { this.feel.anger = 0; this.feel.sad *= 0.3; this.feel.fear *= 0.5; m.forgave = true; say(hurt ? 'Fine. I forgive you. But I am keeping an eye on you.' : 'Sorry for what? Wait, what are you planning?'); }
+    else if (has(/follow|come/)) obey('follow', pick(['Okay, right behind you!', 'Lead the way!']));
+    else if (has(/stop|stay|wait/)) { this.state = 'idle'; this.timer = 8; say('Okay, staying right here.'); }
+    else if (has(/dance/)) obey('dance', 'Watch these moves!');
+    else if (has(/sit/)) obey('sit', 'Ahh, a little rest.');
+    else if (has(/jump/)) { if (this.legs < 2) say('Jump? With what legs?'); else { this.jump = 1; obey('idle', 'Boing!'); } }
+    else if (has(/name|who are/)) say(`I am ${this.name}. I am the ${this.persona} one.`);
+    else if (has(/what are you doing/)) say("Standing here, trying to keep all my parts.");
+    else if (has(/delulu/)) say("Delulu is the solulu. I believe I am unbreakable.");
+    else if (has(/aura/)) say("Minus a thousand aura. You watched me fall apart.");
+    else if (has(/mogg?(ed|ing)?\b/)) say("I got mogged by a block with legs.");
+    else if (has(/glaz/)) say("Stop glazing. Actually, keep going.");
+    else if (has(/crash(ing)? out|crashout/)) say("I am about to crash out, for real.");
+    else if (has(/lock(ed)? in/)) say("Locked in. Mostly at the joints.");
+    else if (has(/yap/)) say("I am not yapping, I am emotionally processing.");
+    else if (has(/bussin/)) say("Bussin? My guy, I cannot even taste.");
+    else if (has(/opp\b|opps/)) say("The only opp here is that spider.");
+    else if (has(/\bnpc\b/)) say("Yeah, I am an NPC. Rude to point out.");
+    else if (has(/ate\b|cooking/)) say("You ate that. Please do not eat me.");
+    else if (has(/left no crumbs|periodt?\b/)) say("Periodt. No crumbs.");
+    else if (has(/touch grass/)) say("I am on an island. I touch grass with my whole face.");
+    else if (has(/it'?s giving/)) say("It is giving horror movie.");
+    else if (has(/deadass|i swear/)) say("Deadass? That is wild.");
+    else if (has(/lowkey|highkey/)) say("Lowkey, I am scared of you.");
+    else if (has(/6.?7|six seven/)) say("Six seven? I cannot count that high.");
+    else if (has(/not going to lie|to be honest/)) say("Honestly? I respect the honesty.");
+    else if (has(/if you know/)) say("I do not know, and I am scared to.");
+    else if (has(/\brizz/)) say('My rizz is unmatched. I am mostly elbows though.');
+    else if (has(/\bsus\b|impostor/)) say('Sus? You are the one holding the chainsaw.');
+    else if (has(/no cap|fr fr|\bfr\b|\bong\b/)) say('For real, no cap.');
+    else if (has(/skibidi|gyatt|sigma|ohio/)) say('My brain is made of blocks and even I am confused.');
+    else if (has(/\bbet\b/)) say('Bet.');
+    else if (has(/\blol\b|lmao|haha|\bxd\b/)) say('Hehe. Glad somebody is laughing.');
+    else if (has(/\bbro\b|friend/)) say('Bro, we are cool as long as my arms stay on.');
+    else if (has(/cooked/)) say('If I am cooked, stay away from the lava.');
+    else if (has(/slay|fire\b|goated|\bw\b/)) say('Big W. I knew it.');
+    else if (has(/\bl\b|ratio/)) say('That is an L take.');
+    else if (has(/idk|dunno/)) say('Me neither. I have zero brain cells.');
+    else if (has(/food|hungry|eat/)) say('I would love a sandwich. No stomach, though.');
+    else if (has(/game|play/)) say('This whole island is a game. I am the unlucky part.');
+    else if (has(/christmas|xmas|santa/)) say('Merry Christmas! I asked Santa for spare limbs.');
+    else if (has(/birthday/)) say('Happy birthday! I would bake a cake, but ovens scare me.');
+    else if (has(/music|song/)) say('I like anything with a good beat. Not a beating.');
+    else if (has(/school|homework|work\b/)) say('Homework? Ragdolls are excused.');
+    else if (has(/how are|you ok|feel/) && Math.max(this.feel.fear, this.feel.anger, this.feel.sad) > 30) say(this.feel.anger >= Math.max(this.feel.fear, this.feel.sad) ? 'Angry! At you!' : this.feel.fear >= this.feel.sad ? 'Terrified. Please keep your hands where I can see them.' : 'Really sad. I want to go home.');
+    else if (has(/how are|you ok|feel/)) say(!this.body.has(1, 2, 3, 4, 5, 6, 7, 8) ? 'I am missing some pieces, honestly.' : hurt ? `A bit dizzy. You have thrown me ${m.throws} times.` : 'Never better! All my parts are attached.');
+    else if (has(/remember|did i/)) say(hurt ? `Oh I remember. ${m.cuts} parts popped off and ${m.throws} throws.` : `We have chatted ${m.chats} times and you have been nice.`);
+    else if (has(/joke|funny/)) this.joyT = 3, say(pick(LINES.jokes));
+    else if (has(/dino|rex/)) say('The dinosaur lives in the sandy pen. It looks hungry.');
+    else if (has(/dragon|cave/)) say('There is a dragon in the cave. It hoards gold and hates visitors.');
+    else if (has(/spider/)) say('Do not drop me in the big box. That spider is huge!');
+    else if (has(/rocket|space/)) say(this.persona === 'brave' ? 'A rocket? Strap me in!' : 'I am not getting on that rocket. Probably.');
+    else if (has(/lava|acid/)) say('Keep me away from the pits, please.');
+    else if (has(/bye/)) this.sadT = 2.5, say('Bye! Watch out for the lizard.');
+    else if (has(/thank|good|nice|love|like you|cool/)) this.emote(-20, -25, -45), this.joyT = 4, say('Aww, thanks! You are not so bad.');
+    else if (has(/hi\b|hello|hey|yo\b/)) this.event('hello', true);
+    else if (has(/\?$/)) say(pick(['Good question. I am just a ragdoll.', 'Hmm. I would say yes. Or no.', 'Ask me about the dinosaur, or ask for a joke.']));
+    else say(pick(['Interesting. Tell me more.', 'If you say so!', `${s.split(' ')[0]}? I have heard of that.`, 'Want to hear a joke?']));
+  }
+  update(dt, t) {
+    const b = this.body;
+    this.sayCool -= dt; this.bubbleT -= dt;
+    for (const k of ['hurtT', 'surpriseT', 'joyT', 'sadT', 'showT']) if (this[k] > 0) this[k] -= dt;
+    this.emote(-2.6 * dt, -1.1 * dt, -1.2 * dt);
+    const calm = (n) => n.alive && n.mode === 'stand' && !n.body.halved && Math.max(n.feel.fear, n.feel.anger, n.feel.sad) < 30;
+    if (this.reply) { this.reply.t -= dt; if (this.reply.t <= 0) { if (calm(this) && this.reply.from.alive) { this.say(this.reply.line, true); this.joyT = 3; } this.reply = null; } }
+    else if (calm(this) && G.t > (G.nextFlirt || 8) && Math.random() < dt) {
+      const other = G.npcs.find((n) => n !== this && calm(n) && !n.reply && V.dist(n.hip, this.hip) < 8);
+      if (other) {
+        const [line, back] = pick([['Are you made of blocks? Because you are stacked.', 'Smooth. Very square of you.'], ['Hey, you dropped something. My jaw.', 'Pick it up before someone steps on it.'], ['Is it lava over there, or is it just you?', 'Stop, you are making me melt.'], ['You have nice joints.', 'Aww. All of them are still attached, too.'], ['I would give you an arm and a leg.', 'Please do not. But that is sweet.'], ['Got any rizz tips? Asking for you.', 'You are doing fine, cutie.'], ['Wanna watch the dragon together?', 'Only if you stand in front.']]);
+        G.nextFlirt = G.t + rnd(14, 24); this.say(line, true); this.joyT = 3; other.reply = { t: 2.8, line: back, from: this };
+      }
+    }
+    if (!this.love && calm(this) && Math.random() < dt * 0.15) {
+      const o = G.npcs.find((n) => n !== this && !n.love && calm(n) && V.dist(n.hip, this.hip) < 8);
+      if (o) { this.love = o; o.love = this; this.kissAt = o.kissAt = G.t + 5; this.say('I think I love you, ' + o.name + '.', true); }
+    }
+    const L = this.love;
+    if (L) {
+      if (!L.alive || !G.npcs.includes(L)) { this.love = null; if (this.alive) { this.emote(10, 10, 80); this.say('No! ' + L.name + '! My love!', true); } }
+      else if (calm(this) && calm(L) && G.t > this.kissAt && V.dist(this.hip, L.hip) < 8) {
+        const dx = L.x - this.x, dz = L.z - this.z, d = Math.hypot(dx, dz) || 1;
+        this.state = 'idle'; this.timer = 1; this.yaw = Math.atan2(dx, dz);
+        if (d > 0.62) { const step = Math.min(dt * 0.8, d - 0.6); this.x += dx / d * step; this.z += dz / d * step; }
+        else {
+          this.joyT = 1; this.kissing = (this.kissing || 0) + dt;
+          if (Math.random() < dt * 8) G.particle({ p: V.add(V.lerp(this.body.pt[0].p, L.body.pt[0].p, 0.5), [0, 0.3, 0]), v: [rnd(-0.3, 0.3), rnd(0.6, 1.2), rnd(-0.3, 0.3)], col: [1, 0.25, 0.55], size: rnd(0.07, 0.12), life: 1.2, grav: -0.3, e: 0 });
+          if (this.kissing > 2.5) { this.say(pick(['Mwah!', 'You are my favorite ragdoll.', 'Stay with me forever.']), true); Snd.moan(0.45, 0.92 + rnd(-0.08, 0.08)); this.kissing = 0; this.kissAt = G.t + rnd(20, 35); }
+        }
+      }
+    }
+    if (this.host && calm(this) && this.love && calm(this.love) && G.npcs.includes(this.love) && G.t > (this.chatAt || 0)) {
+      const talk = ['So, do you come to this box often?', 'Only since they built walls around me.', 'I like it here. No spiders.', 'And the company is nice.', 'Are you flirting with me?', 'Obviously. Is it working?', 'All my joints just wobbled.', 'What do you want to do forever?', 'Stay in one piece. With you.', 'That is the sweetest thing a block has said to me.'];
+      const i = this.line || 0; this.line = i + 1; (i % 2 ? this.love : this).say(talk[i % talk.length], true); this.chatAt = G.t + 3.6;
+    }
+    for (const w of this.bleeds) { w.t -= dt; if (G.gore && Math.random() < dt * 16) G.bleed(b.pt[w.i].p, 1, 0.4); }
+    if (this.bleeds.length) this.bleeds = this.bleeds.filter((w) => w.t > 0);
+    if (this.alive && this.mode === 'stand') {
+      const f = this.feel; this.gloom -= dt;
+      if (this.gloom < 0) {
+        this.gloom = rnd(14, 34);
+        if (V.dist(this.hip, G.player.pos) < 14 && this.state !== 'dance') { if (f.sad > 45) this.event('cry'); else if (f.anger > 45) this.event('rage'); else { this.sadT = 4; this.event('gloom'); } }
+      }
+    }
+    if (this.mode === 'stand') {
+      if (this.alive) this.think(dt, t); else return this.ragdoll();
+      const o = this.pose(t);
+      for (let i = 0; i < 15; i++) if (!b.pt[i].loose) { const s = b.pt[i], w = this.world(o[i]); s.q = s.p; s.p = V.lerp(s.p, w, 0.55); }
+    } else if (this.mode === 'getup') {
+      this.blend += dt / 0.8;
+      const o = this.pose(t);
+      for (let i = 0; i < 15; i++) if (!b.pt[i].loose) { const s = b.pt[i]; s.q = s.p.slice(); s.p = V.lerp(s.p, this.world(o[i]), Math.min(1, this.blend * 0.25)); }
+      if (this.blend >= 1) { this.mode = 'stand'; this.state = 'idle'; this.timer = 0.8; }
+    } else if (this.mode === 'rag' && this.alive && b.melt === 0) {
+      this.still = b.speed() < 0.5 ? this.still + dt : 0;
+      const h = this.hip;
+      if (this.still > 1.6 && !pitAt(h[0], h[2]) && h[1] - ground(h[0], h[2]) < 1.2) {
+        this.x = h[0]; this.z = h[2]; this.y = floorAt(h[0], h[2]);
+        if (b.fwd) this.yaw = Math.atan2(G.player.pos[0] - h[0], G.player.pos[2] - h[2]);
+        this.mode = 'getup'; this.blend = 0;
+      }
+    }
+  }
+}
+
+// The island's residents and machines: spider, T-rex, dragon, rocket, barrels, pits.
+const localTo = (x, y, z, yaw) => { const s = Math.sin(yaw), c = Math.cos(yaw); return (lx, ly, lz) => [x + c * lx + s * lz, y + ly, z - s * lx + c * lz]; };
+const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
+const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const eatable = (n) => !n.gone && n.mode !== 'eaten' && n.mode !== 'mouth' && n.mode !== 'strapped';
+// pull a ragdoll into a mouth and shrink it away
+function swallow(npc, mouth, dt, time) {
+  const b = npc.body;
+  npc.eatT = (npc.eatT || 0) + dt;
+  for (const s of b.pt) { s.q = s.p.slice(); s.p = V.lerp(s.p, mouth, 1 - Math.pow(0.02, dt)); }
+  b.melt = Math.min(1, npc.eatT / time);
+  if (Math.floor(npc.eatT / 0.45) !== Math.floor((npc.eatT - dt) / 0.45)) {
+    Snd.play('chomp', G.near(mouth));
+    for (let i = 0; i < 7; i++) G.spark(mouth, pick([b.look.shirt, b.look.pants, [1, 0.9, 0.3]]), 4, 0.14);
+  }
+  if (npc.eatT >= time) G.removeNpc(npc);
+}
+
+const Spider = {
+  x: 0, z: -42, yaw: 0, phase: 0, meal: null, bite: 0,
+  step(dt) {
+    const P = PITS[2], inBox = (p) => p[0] > P.x0 && p[0] < P.x1 && p[2] > P.z0 && p[2] < P.z1;
+    if (this.meal && this.meal.gone) this.meal = null;
+    const head = localTo(this.x, -13, this.z, this.yaw)(0, 1.6, 2.2);
+    if (this.meal) { swallow(this.meal, head, dt, 2.4); this.phase += dt * 3; return; }
+    let prey = null, best = 1e9;
+    for (const n of G.npcs) if (eatable(n) && inBox(n.hip) && n.hip[1] < -4) { const d = flat(n.hip, [this.x, 0, this.z]); if (d < best) { best = d; prey = n; } }
+    const pl = G.player.pos, playerIn = inBox(pl) && pl[1] < -5;
+    if (!prey && !playerIn) this.bite = 0;
+    const tgt = prey ? prey.hip : playerIn ? pl : [Math.sin(G.t * 0.35) * 5, 0, -42 + Math.cos(G.t * 0.27) * 5];
+    const dx = tgt[0] - this.x, dz = tgt[2] - this.z, d = Math.hypot(dx, dz);
+    this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), dt * 6);
+    if (d > 2) { const v = prey || playerIn ? 4.6 : 1.3; this.x = clamp(this.x + dx / d * v * dt, P.x0 + 3.5, P.x1 - 3.5); this.z = clamp(this.z + dz / d * v * dt, P.z0 + 3.5, P.z1 - 3.5); this.phase += dt * v * 2.4; }
+    if (prey && d < 5.2 && prey.hip[1] < -9) {
+      prey.event('spider', true); if (G.held && G.held.npc === prey) G.held = null;
+      prey.mode = 'eaten'; prey.eatT = 0; this.meal = prey; Snd.play('roar', G.near(head) * 0.6);
+    }
+    if (playerIn) { this.bite += dt; if (this.bite > 2.6 || (d < 5.2 && this.bite > 0.9)) { this.bite = 0; G.respawn('The spider got you!'); } }
+  },
+  draw(B, t) {
+    const at = localTo(this.x, -13 + Math.sin(t * 2.2) * 0.12, this.z, this.yaw), yaw = this.yaw;
+    const box = (x, y, z, sx, sy, sz, c, e) => { const p = at(x, y, z); B.box(p[0], p[1], p[2], sx, sy, sz, c, e, yaw); };
+    const dark = [0.13, 0.09, 0.14], mid = [0.2, 0.13, 0.2], red = [0.95, 0.1, 0.12];
+    box(0, 2.1, -2.2, 3.2, 2.3, 3.2, dark); box(0, 2.3, -2.2, 2.4, 2.5, 3.6, dark); box(0, 3.55, -2.3, 0.7, 0.2, 2.2, red, 0.4);
+    box(0, 1.7, 0.4, 2.1, 1.3, 2.2, mid); box(0, 1.8, 1.8, 1.5, 1.2, 1, dark);
+    for (const [x, y, s] of [[-0.3, 2.15, 0.34], [0.3, 2.15, 0.34], [-0.62, 1.95, 0.2], [0.62, 1.95, 0.2], [-0.2, 2.45, 0.16], [0.2, 2.45, 0.16]]) box(x, y, 2.32, s, s, 0.08, red, 1);
+    const chew = this.meal ? Math.abs(Math.sin(t * 14)) * 0.3 : 0;
+    for (const s of [-1, 1]) B.beam(at(s * 0.45, 1.3, 2.25), at(s * (0.2 + chew), 0.5, 2.55), 0.22, 0.22, [0.92, 0.9, 0.8]);
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const w = this.phase + (i + (s > 0 ? 1 : 0)) * Math.PI, lift = Math.max(0, Math.sin(w)) * 0.6, reach = [2.2, 0.8, -0.6, -2][i];
+      const hip = at(s * 0.95, 1.7, 0.9 - i * 0.45), knee = at(s * 2.5, 3.4 + lift, reach * 0.8 + Math.cos(w) * 0.2), foot = at(s * 3.4, 0.1 + lift, reach + Math.cos(w) * 0.5);
+      B.beam(hip, knee, 0.36, 0.36, dark); B.beam(knee, foot, 0.24, 0.24, mid);
+    }
+  },
+};
+
+const Dino = {
+  x: DINO_HOME[0], z: DINO_HOME[2], yaw: 1.5, phase: 0, cool: 3, grip: null, gripT: 0, meal: null, wander: [DINO_HOME[0] + 6, DINO_HOME[2]], wanderT: 4, jaw: 0.1,
+  jaws() { return localTo(this.x, 0, this.z, this.yaw)(0, 3.9 + (this.grip ? Math.sin(G.t * 9) * 0.3 : 0), 4.4); },
+  step(dt) {
+    this.cool -= dt;
+    if (this.grip && (this.grip.gone || this.grip.mode !== 'mouth')) this.grip = null;
+    if (this.meal && this.meal.gone) this.meal = null;
+    if (this.meal) { swallow(this.meal, this.jaws(), dt, 1.6); this.jaw = 0.25 + Math.abs(Math.sin(G.t * 10)) * 0.3; return; }
+    if (this.grip) {
+      this.gripT += dt; this.jaw = 0.3;
+      const n = this.grip;
+      if (this.gripT > 2.4) {
+        this.grip = null; this.cool = 3.5;
+        if (Math.random() < 0.5) { n.mode = 'eaten'; n.eatT = 0; this.meal = n; }
+        else {
+          n.mode = 'rag'; const limbs = [1, 3, 5, 7].filter((k) => !n.body.bones[k].cut); if (limbs.length) n.sever(pick(limbs));
+          n.body.shove([Math.sin(this.yaw) * 9, 8, Math.cos(this.yaw) * 9]); n.event('dino', true);
+        }
+      }
+      return;
+    }
+    let tgt = null, best = 1e9, prey = null;
+    for (const n of G.npcs) if (eatable(n) && flat(n.hip, DINO_HOME) < 19 && n.hip[1] > -1 && n.hip[1] < 7) { const d = flat(n.hip, [this.x, 0, this.z]); if (d < best) { best = d; prey = n; } }
+    const pl = G.player.pos, playerIn = flat(pl, DINO_HOME) < 17;
+    if (prey) tgt = prey.hip; else if (playerIn) tgt = pl;
+    else { this.wanderT -= dt; if (this.wanderT < 0) { this.wanderT = rnd(4, 9); const a = rnd(0, 6.28), r = rnd(0, 10); this.wander = [DINO_HOME[0] + Math.cos(a) * r, DINO_HOME[2] + Math.sin(a) * r]; } tgt = [this.wander[0], 0, this.wander[1]]; }
+    const dx = tgt[0] - this.x, dz = tgt[2] - this.z, d = Math.hypot(dx, dz), hunting = prey || playerIn;
+    if (d > 0.5) this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), dt * 4);
+    if (d > (hunting ? 3.6 : 1)) {
+      const v = prey ? 6.2 : playerIn ? 4 : 1.8, nx = this.x + Math.sin(this.yaw) * v * dt, nz = this.z + Math.cos(this.yaw) * v * dt;
+      if (flat([nx, 0, nz], DINO_HOME) < 15) { this.x = nx; this.z = nz; this.phase += dt * v * 1.25; }
+    }
+    this.jaw = hunting && d < 9 ? 0.45 + Math.sin(G.t * 8) * 0.15 : 0.08;
+    const j = this.jaws();
+    const facing = prey && Math.cos(Math.atan2(prey.hip[0] - this.x, prey.hip[2] - this.z) - this.yaw) > 0.8;
+    if (this.cool < 0 && prey && (flat(j, prey.hip) < 2.6 || (facing && flat(prey.hip, [this.x, 0, this.z]) < 5.5))) {
+      this.grip = prey; this.gripT = 0; prey.mode = 'mouth'; if (G.held && G.held.npc === prey) G.held = null;
+      prey.event('dino', true); Snd.play('chomp', G.near(j)); Snd.play('roar', G.near(j));
+    } else if (this.cool < 0 && playerIn && flat(j, pl) < 2.4) {
+      this.cool = 2.5; Snd.play('roar', 1); G.hurt([1, 0.1, 0.1], [Math.sin(this.yaw) * 13, 6, Math.cos(this.yaw) * 13], 'CHOMP!');
+    }
+    if (hunting && d < 14 && Math.random() < dt * 0.12) Snd.play('roar', G.near(j) * 0.7);
+  },
+  draw(B, t) {
+    const y = ground(this.x, this.z), at = localTo(this.x, y, this.z, this.yaw), yaw = this.yaw, side = V.sub(at(1, 0, 0), at(0, 0, 0));
+    const skin = [0.3, 0.5, 0.22], belly = [0.78, 0.72, 0.45], stripe = [0.18, 0.32, 0.15], tooth = [0.96, 0.94, 0.85];
+    const beam = (a, b, w, d, c) => B.beam(at(...a), at(...b), w, d, c, side);
+    for (const s of [-1, 1]) {
+      const w = this.phase + (s > 0 ? Math.PI : 0), fz = Math.sin(w) * 0.9, fy = Math.max(0, Math.cos(w)) * 0.6;
+      beam([s * 0.85, 3, -0.3], [s * 1, 1.7 + fy * 0.5, 0.45 + fz * 0.4], 0.75, 0.95, skin); beam([s * 1, 1.7 + fy * 0.5, 0.45 + fz * 0.4], [s * 0.95, 0.25 + fy, fz - 0.2], 0.48, 0.55, skin);
+      beam([s * 0.95, 0.18 + fy, fz - 0.4], [s * 0.95, 0.18 + fy, fz + 0.65], 0.65, 0.35, stripe);
+    }
+    beam([0, 2.9, -1.2], [0, 3.6, 1.2], 1.75, 1.8, skin); beam([0, 2.55, -0.9], [0, 3.15, 1.25], 1.4, 1.1, belly);
+    for (let i = 0; i < 3; i++) beam([-0.9, 4.05 + i * 0.22, -0.8 + i * 0.75], [0.9, 4.05 + i * 0.22, -0.8 + i * 0.75], 0.28, 0.2, stripe);
+    let prev = [0, 3, -1.2];
+    for (let i = 1; i <= 4; i++) { const next = [Math.sin(t * 2.2 - i * 0.8) * 0.22 * i, 3 - i * 0.25, -1.2 - i * 1.05]; beam(prev, next, 1.35 - i * 0.28, 1.45 - i * 0.3, i % 2 ? skin : stripe); prev = next; }
+    beam([0, 3.5, 1], [0, 4.4, 2.5], 1.05, 1.2, skin);
+    const box = (x, yy, z, sx, sy, sz, c, e) => { const p = at(x, yy, z); B.box(p[0], p[1], p[2], sx, sy, sz, c, e, yaw); };
+    box(0, 4.75, 3, 1.4, 0.95, 1.5, skin); box(0, 4.55, 4.25, 1.05, 0.62, 1.4, skin);
+    for (const s of [-1, 1]) { box(s * 0.71, 4.95, 3.25, 0.06, 0.3, 0.32, [1, 0.8, 0.1], 1); box(s * 0.75, 4.95, 3.3, 0.04, 0.26, 0.1, [0.05, 0.05, 0.05], 1); box(s * 0.62, 5.3, 3.1, 0.3, 0.2, 0.7, stripe); }
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) box(s * 0.43, 4.14, 3.75 + i * 0.32, 0.12, 0.24, 0.14, tooth);
+    const hinge = [0, 4.15, 2.8], drop = Math.sin(this.jaw) * 2.1, tip = [0, 4.05 - drop, 2.8 + Math.cos(this.jaw) * 2];
+    beam(hinge, tip, 0.95, 0.34, belly);
+    for (const s of [-1, 1]) for (let i = 2; i < 5; i++) { const k = i / 5; box(s * 0.38, hinge[1] + (tip[1] - hinge[1]) * k + 0.26, hinge[2] + (tip[2] - hinge[2]) * k, 0.11, 0.2, 0.12, tooth); }
+    for (const s of [-1, 1]) { beam([s * 0.8, 3.1, 1.25], [s * 0.95, 2.55, 1.6], 0.26, 0.26, skin); beam([s * 0.95, 2.55, 1.6], [s * 0.9, 2.65 + Math.sin(t * 5) * 0.12, 2.15], 0.18, 0.18, skin); }
+  },
+};
+
+const Dragon = {
+  yaw: Math.atan2(-CAVE[0], -CAVE[2]), awake: 0, turn: 0, tilt: 0, breath: 3, target: null,
+  get at() { return localTo(CAVE[0], 0, CAVE[2], this.yaw); },
+  mouth() {
+    const a = this.awake, neck = [0, 2.6, 1.6], hy = 0.75 + a * 3.2;
+    return this.at(Math.sin(this.turn) * 3.6, hy - this.tilt, neck[2] + Math.cos(this.turn) * 3.6);
+  },
+  step(dt) {
+    let tgt = null, best = 15.5;
+    for (const n of G.npcs) if (!n.gone && n.mode !== 'eaten' && n.body.burn < 1) { const d = flat(n.hip, CAVE); if (d < best) { best = d; tgt = n.hip; } }
+    if (!tgt && flat(G.player.pos, CAVE) < 14) tgt = G.player.pos;
+    const was = this.awake;
+    this.awake = clamp(this.awake + dt * (tgt ? 1.3 : -0.35), 0, 1);
+    if (was < 0.3 && this.awake >= 0.3 && tgt) { Snd.play('roar', G.near(this.mouth())); G.toast('The dragon woke up!'); this.breath = 0.5; }
+    this.target = tgt;
+    if (tgt) {
+      const f = this.at(0, 0, 0), want = Math.atan2(tgt[0] - f[0], tgt[2] - f[2]) - this.yaw;
+      this.turn = clamp(turnTo(this.turn, want, dt * 2.5), -1.5, 1.5);
+    } else this.turn = turnTo(this.turn, 0, dt);
+    this.breath -= dt;
+    if (this.breath < -1.5) this.breath = 2.6;
+    const firing = this.breath < 0 && this.awake > 0.9 && tgt;
+    if (!firing) { if (!tgt && this.awake < 0.2 && Math.random() < dt * 0.8) G.particle({ p: this.mouth(), v: [0, 0.8, 0], col: [1, 1, 1], size: 0.14, life: 1.8, grav: -0.3, e: 1 }); return; }
+    const m = this.mouth(), aim = [tgt[0], tgt === G.player.pos ? tgt[1] + 1 : tgt[1], tgt[2]], dir = V.norm(V.sub(aim, m));
+    if (Math.random() < dt * 12) Snd.play('fire', G.near(m));
+    for (let i = 0; i < 4; i++) if (Math.random() < dt * 40) G.particle({ p: V.add(m, V.mul(dir, 0.7)), v: V.add(V.mul(dir, rnd(15, 22)), [rnd(-2, 2), rnd(-1.5, 1.5), rnd(-2, 2)]), col: pick([[1, 0.35, 0.05], [1, 0.62, 0.08], [1, 0.9, 0.3]]), size: rnd(0.2, 0.55), life: rnd(0.4, 0.75), grav: -3, e: 1 });
+    const inCone = (p) => { const d = V.sub(p, m), l = V.len(d); return l < 15 && V.dot(d, dir) / (l || 1) > 0.9; };
+    for (const n of G.npcs) if (!n.gone && n.mode !== 'eaten' && inCone(n.hip)) {
+      if (n.body.burn === 0) n.event('dragon', true);
+      n.body.burn = Math.min(1, n.body.burn + dt * 0.8); if (n.mode !== 'held') n.ragdoll();
+      if (Math.random() < dt * 8) n.body.impulse(Math.random() * 15 | 0, V.add(V.mul(dir, 4), [0, 3, 0]));
+    }
+    if (inCone(V.add(G.player.pos, [0, 1, 0]))) G.hurt([1, 0.45, 0.05], V.mul(dir, dt * 30), 'Too hot!');
+  },
+  draw(B, t) {
+    const at = this.at, a = this.awake, side = V.sub(at(1, 0, 0), at(0, 0, 0)), breathe = Math.sin(t * 2) * 0.08;
+    const skin = [0.72, 0.13, 0.12], belly = [1, 0.72, 0.3], horn = [0.95, 0.9, 0.75], wing = [0.45, 0.07, 0.16];
+    const beam = (p, q, w, d, c) => B.beam(at(...p), at(...q), w, d, c, side);
+    beam([0, 1.5, -1.8], [0, 2.1 + breathe, 1.2], 2.3 + breathe, 2 + breathe, skin); beam([0, 1.05, -1.6], [0, 1.6 + breathe, 1.3], 1.9, 1.3, belly);
+    for (const s of [-1, 1]) for (const z of [-1.5, 1]) { beam([s * 1, 1.6, z], [s * 1.5, 0.8, z + 0.3], 0.6, 0.7, skin); beam([s * 1.5, 0.8, z + 0.3], [s * 1.5, 0.15, z + 0.9], 0.42, 0.45, skin); }
+    let prev = [0, 1.5, -1.8];
+    for (let i = 1; i <= 5; i++) { const n = [Math.sin(t * 1.4 - i * 0.7) * 0.25 * i + i * i * 0.12, Math.max(0.3, 1.5 - i * 0.3), -1.8 - i * 0.9 + i * i * 0.04]; beam(prev, n, 1.3 - i * 0.2, 1.2 - i * 0.18, skin); beam([n[0], n[1] + 0.6 - i * 0.07, n[2]], [n[0], n[1] + 1 - i * 0.12, n[2]], 0.14, 0.34, horn); prev = n; }
+    const flap = Math.sin(t * 4) * 0.5 * a;
+    for (const s of [-1, 1]) {
+      const root = [s * 1.05, 2.7, 0.3], elbow = [s * (1.6 + a * 2), 2.9 + a * (1.8 + flap), -0.4], tip = [s * (1.9 + a * 3.7), 1.6 + a * (1.6 + flap * 2), -1.4 - (1 - a) * 1.2], back = [s * 1.1, 2.2, -1.8];
+      beam(root, elbow, 0.22, 0.22, skin); beam(elbow, tip, 0.16, 0.16, skin);
+      B.tri(at(...root), at(...elbow), at(...back), wing); B.tri(at(...elbow), at(...tip), at(...back), V.mul(wing, 1.25));
+    }
+    const hy = 0.75 + a * 3.2 - this.tilt, c = Math.cos(this.turn), sn = Math.sin(this.turn);
+    const joint = [0, 2.4, 1.4], mid = [sn * 1.2, 2.4 + (hy - 2.4) * 0.3 + a * 1.1, 1.4 + c * 1.1], end = [sn * 2.7, hy, 1.6 + c * 2.7];
+    beam(joint, mid, 0.95, 0.95, skin); beam(mid, end, 0.75, 0.75, skin);
+    const yaw = this.yaw + this.turn, h = localTo(...at(...end), yaw);
+    const box = (x, y, z, sx, sy, sz, col, e) => { const p = h(x, y, z); B.box(p[0], p[1], p[2], sx, sy, sz, col, e, yaw); };
+    const open = this.breath < 0 && a > 0.9 && this.target ? 0.45 : 0.04;
+    box(0, 0.2, 0.25, 1.15, 0.75, 1.1, skin); box(0, 0.08, 1.1, 0.8, 0.45, 0.9, skin); box(0, -0.28 - open, 0.75, 0.75, 0.22, 1.35, belly);
+    if (open > 0.2) box(0, -0.2, 0.75, 0.5, 0.2, 0.9, [1, 0.6, 0.1], 1);
+    for (const s of [-1, 1]) {
+      box(s * 0.58, 0.38, 0.55, 0.05, a > 0.3 ? 0.22 : 0.05, 0.3, a > 0.3 ? [1, 0.85, 0.1] : [0.15, 0.05, 0.05], a > 0.3 ? 1 : 0);
+      B.beam(h(s * 0.38, 0.55, 0), h(s * 0.65, 1.15, -0.65), 0.22, 0.22, horn); box(s * 0.25, 0.34, 1.5, 0.14, 0.12, 0.14, [0.2, 0.02, 0.02]);
+    }
+  },
+};
+
+const Rocket = {
+  state: 'idle', y: 0, v: 0, t: 0, rider: null,
+  get pos() { return [PAD[0], 0.5 + this.y, PAD[2]]; },
+  strap(npc) {
+    if (this.state !== 'idle' || this.rider) return false;
+    this.rider = npc; npc.mode = 'strapped'; npc.state = 'idle'; npc.event('strap', true); Snd.play('snap', G.near(this.pos)); return true;
+  },
+  launch() { if (this.state !== 'idle') return; this.state = 'count'; this.t = 0; this.said = 0; },
+  step(dt) {
+    if (this.rider && (this.rider.gone || this.rider.mode !== 'strapped')) this.rider = null;
+    this.t += dt;
+    const r = this.rider;
+    if (this.state === 'count') {
+      const k = Math.floor(this.t) + 1;
+      if (k > this.said && k <= 3) { this.said = k; const word = ['Three!', 'Two!', 'One!'][k - 1]; if (r && r.alive) r.say(word, true); else Snd.speak(word, 1, 1); Snd.play('beep', G.near(this.pos)); G.toast(word); }
+      if (this.t >= 3) { this.state = 'fly'; this.t = 0; this.v = 0; Snd.play('rocket', Math.max(0.4, G.near(this.pos))); if (r) r.say('Aaaaaaaah!', true); }
+    } else if (this.state === 'fly') {
+      this.v += 8.5 * dt; this.y += this.v * dt;
+      for (let i = 0; i < 3; i++) G.particle({ p: V.add(this.pos, [rnd(-0.3, 0.3), -0.3, rnd(-0.3, 0.3)]), v: [rnd(-2, 2), rnd(-12, -6), rnd(-2, 2)], col: pick([[1, 0.5, 0.05], [1, 0.85, 0.2], [0.85, 0.85, 0.87]]), size: rnd(0.25, 0.65), life: rnd(0.3, 1), grav: 0, e: 0.8 });
+      if (this.y > 55) this.explode();
+    } else if (this.state === 'gone' && this.t > 5) { this.state = 'idle'; this.y = 0; Snd.play('spawn', G.near(this.pos)); }
+    if (this.rider && this.state !== 'gone') this.hold();
+  },
+  hold() {
+    const n = this.rider, b = n.body;
+    n.x = PAD[0] - 0.72; n.z = PAD[2]; n.y = 0.75 + this.y; n.yaw = -Math.PI / 2; n.moving = false;
+    const o = n.pose(G.t), flail = this.state === 'fly' ? 1 : 0;
+    if (flail) { o[5] = [0.91, 1.5 + Math.sin(G.t * 19) * 0.3, 0.25]; o[8] = [-0.91, 1.5 - Math.sin(G.t * 19) * 0.3, 0.25]; o[4] = [0.72, 1.4, 0.15]; o[7] = [-0.72, 1.4, 0.15]; }
+    for (let i = 0; i < 15; i++) if (!b.pt[i].loose) { const s = b.pt[i], w = n.world(o[i]); s.q = s.p.slice(); s.p = w; }
+  },
+  explode() {
+    const c = this.pos, r = this.rider;
+    this.state = 'gone'; this.t = 0; this.rider = null;
+    if (r) {
+      r.mode = 'rag';
+      for (const k of [1, 3, 5, 7, 2, 6].filter(() => Math.random() < 0.75)) r.sever(k, [rnd(-6, 6), rnd(-1, 5), rnd(-6, 6)]);
+      r.body.shove([rnd(-8, 0), rnd(2, 8), rnd(-4, 4)]); r.say('Worth iiiiiit!', true);
+    }
+    G.explode(V.add(c, [0, 2, 0]), 7, 6, false);
+    for (let i = 0; i < 170; i++) { const d = V.norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]); G.particle({ p: V.add(c, V.mul(d, rnd(0, 2))), v: V.mul(d, rnd(5, 24)), col: pick([[1, 0.3, 0.2], [1, 0.9, 0.2], [0.3, 0.9, 1], [1, 0.4, 0.9], [0.5, 1, 0.3], [1, 1, 1]]), size: rnd(0.3, 0.9), life: rnd(0.8, 2.4), grav: 5, e: 1 }); }
+    Snd.play('boom', 1); G.shake = 0.8; G.toast('BOOM!');
+  },
+  draw(B) {
+    if (this.state === 'gone') return;
+    const x = PAD[0] + (this.state === 'count' ? rnd(-0.04, 0.04) : 0), y = 0.5 + this.y, z = PAD[2], white = [0.93, 0.94, 0.97], red = [0.86, 0.15, 0.13];
+    B.box(x, y + 0.25, z, 0.7, 0.5, 0.7, [0.25, 0.26, 0.3]); B.box(x, y + 2.4, z, 1.1, 3.9, 1.1, white); B.box(x, y + 2.4, z, 0.95, 3.9, 0.95, white, 0, Math.PI / 4);
+    B.box(x, y + 3.2, z, 1.18, 0.3, 1.18, red); B.box(x - 0.57, y + 3.8, z, 0.06, 0.45, 0.45, [0.35, 0.75, 1], 0.6);
+    const top = [x, y + 5.9, z], c = [[x - 0.62, y + 4.35, z - 0.62], [x + 0.62, y + 4.35, z - 0.62], [x + 0.62, y + 4.35, z + 0.62], [x - 0.62, y + 4.35, z + 0.62]];
+    for (let i = 0; i < 4; i++) B.tri(c[i], top, c[(i + 1) % 4], red);
+    for (const [dx, dz] of [[1, 0], [0, 1], [0, -1]]) { const p = (o, h) => [x + dx * o, y + h, z + dz * o]; B.tri(p(0.5, 0.3), p(0.5, 1.9), p(1.35, 0), red); }
+    if (this.rider) for (const h of [1.55, 0.75]) { B.box(x - 0.55, y + h, z, 0.8, 0.09, 0.95, [0.12, 0.1, 0.1]); }
+    if (this.state === 'fly') B.box(x, y - 0.5 + rnd(-0.1, 0.1), z, 0.55, 1.1, 0.55, [1, 0.7, 0.1], 1, G.t * 9);
+  },
+};
+
+const Barrels = {
+  list: [[-6, 5], [-7.3, 5.6], [-6.5, 6.5], [13, 3], [-16, 8]].map(([x, z]) => ({ x, z, gone: 0, fuse: -1 })),
+  center: (b) => [b.x, ground(b.x, b.z) + 0.65, b.z],
+  light(b, delay) { if (!b.gone && b.fuse < 0) b.fuse = delay; },
+  step(dt) {
+    for (const b of this.list) {
+      if (b.gone) { b.gone -= dt; if (b.gone <= 0) { b.gone = 0; b.fuse = -1; } continue; }
+      if (b.fuse >= 0) { b.fuse -= dt; if (b.fuse < 0) { b.gone = 12; G.explode(this.center(b), 6, 13, true); } }
+    }
+  },
+  draw(B) {
+    for (const b of this.list) if (!b.gone) {
+      const [x, y, z] = this.center(b), c = b.fuse >= 0 ? [1, 1, 0.8] : [0.85, 0.16, 0.1];
+      B.box(x, y, z, 0.8, 1.3, 0.8, c); B.box(x, y, z, 0.72, 1.3, 0.72, c, 0, Math.PI / 4); B.box(x, y, z, 0.92, 0.24, 0.92, [1, 0.8, 0.1], 0, Math.PI / 8);
+      B.box(x, y + 0.68, z, 0.5, 0.08, 0.5, [0.3, 0.3, 0.33]);
+    }
+  },
+};
+
+// lava and acid: animated surfaces, bubbles and melting
+function drawPits(B, t) {
+  for (const p of PITS.slice(0, 2)) {
+    const lava = p.id === 'lava', n = 8, sx = (p.x1 - p.x0) / n, sz = (p.z1 - p.z0) / n;
+    const h = (x, z) => p.surf + Math.sin(x * 1.7 + t * (lava ? 1.3 : 2.4)) * 0.08 + Math.cos(z * 1.3 + t * 1.7) * 0.08;
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+      const x = p.x0 + i * sx, z = p.z0 + k * sz, w = 0.5 + 0.5 * Math.sin(i * 2.3 + k * 3.7 + t * (lava ? 0.9 : 1.8));
+      const col = lava ? [1, 0.2 + w * 0.45, 0.03] : [0.3 + w * 0.25, 0.95, 0.12 + w * 0.1];
+      B.quad([x, h(x, z), z], [x, h(x, z + sz), z + sz], [x + sx, h(x + sx, z + sz), z + sz], [x + sx, h(x + sx, z), z], col, 1);
+    }
+  }
+}
+function hazards(dt) {
+  for (const p of PITS.slice(0, 2)) if (Math.random() < dt * 9) G.particle({ p: [rnd(p.x0, p.x1), p.surf, rnd(p.z0, p.z1)], v: [0, rnd(0.6, 3), 0], col: p.id === 'lava' ? [1, 0.6, 0.1] : [0.65, 1, 0.3], size: rnd(0.1, 0.3), life: rnd(0.4, 1.1), grav: 2, e: 1 });
+  for (const n of G.npcs) {
+    if (n.gone || n.mode === 'eaten') continue;
+    const b = n.body;
+    let wet = null;
+    for (const s of b.pt) { const p = pitAt(s.p[0], s.p[2]); if (p && p.surf !== undefined && s.p[1] < p.surf) { wet = p; s.q = V.lerp(s.q, s.p, 0.82); } }
+    if (wet) {
+      if (!n.melting) {
+        n.melting = wet.id; b.meltCol = wet.id === 'lava' ? [1, 0.35, 0.05] : [0.45, 0.95, 0.15];
+        if (G.held && G.held.npc === n) G.held = null;
+        n.mode = 'rag'; n.event(wet.id, true); Snd.play('sizzle', G.near(n.hip));
+      }
+      if (Math.random() < dt * 18) G.particle({ p: V.add(n.hip, [rnd(-0.6, 0.6), 0.2, rnd(-0.6, 0.6)]), v: [0, rnd(1, 2.5), 0], col: wet.id === 'lava' ? [0.35, 0.3, 0.3] : [0.75, 1, 0.55], size: rnd(0.12, 0.3), life: 1, grav: -1, e: 0.7 });
+    }
+    if (n.melting) { b.melt = Math.min(1, b.melt + dt / 3.2); if (b.melt >= 1) G.removeNpc(n); }
+    else if (b.burn >= 1) { n.charT = (n.charT || 0) + dt; if (n.charT > 3.5) { for (let i = 0; i < 20; i++) G.spark(n.hip, [0.2, 0.18, 0.18], 3, 0.15); G.removeNpc(n); } }
+  }
+}
+function drawTrampoline(B) {
+  const [x, , z] = TRAMP;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; B.box(x + Math.cos(a) * 2.15, 0.82, z + Math.sin(a) * 2.15, 0.34, 0.2, 0.9, [0.15, 0.45, 0.95], 0, -a); if (i % 4 === 0) B.box(x + Math.cos(a) * 2.15, 0.4, z + Math.sin(a) * 2.15, 0.14, 0.8, 0.14, [0.6, 0.62, 0.66]); }
+  for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) B.box(x, 0.78 + a * 0.001, z, 4.1, 0.04, 1.7, [0.1, 0.1, 0.13], 0, a);
+}
+
+// Player, weapons, controls, HUD and the main loop.
+const WEAPONS = [['fist', '✊'], ['sword', '🗡️'], ['axe', '🪓'], ['saw', '🪚'], ['hammer', '🔨'], ['blaster', '🔫'], ['bomb', '💣']];
+const $ = (id) => document.getElementById(id);
+const G = {
+  npcs: [], parts: [], bombs: [], beams: [], splats: [], gore: true, t: 0, ts: 1, lowG: false, shake: 0, weapon: 1, held: null, swing: 0, attacking: false, cool: 0, started: false, mx: 0, mz: 0,
+  player: { pos: [0, 0, 5], yaw: 0, pitch: -0.08, vy: 0, kx: 0, kz: 0, ground: true, bob: 0, hurtCool: 0 },
+  near(p) { return clamp(1 - V.dist(p, this.player.pos) / 45, 0, 1); },
+  eye() { const p = this.player; return [p.pos[0], p.pos[1] + 1.65, p.pos[2]]; },
+  look() { const p = this.player; return [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)]; },
+  particle(o) { if (this.parts.length > 1400) this.parts.shift(); o.max = o.life; o.p = o.p.slice(); o.v = o.v.slice(); this.parts.push(o); },
+  spark(p, col, speed, size) { this.particle({ p, v: [rnd(-speed, speed), rnd(0, speed), rnd(-speed, speed)], col, size, life: rnd(0.4, 0.9), grav: 9, e: 0.2 }); },
+  bleed(p, count, speed = 2.6) {
+    if (!this.gore) return;
+    for (let i = 0; i < count * 3; i++) this.particle({ p, v: [rnd(-speed, speed), rnd(0, speed * 1.3), rnd(-speed, speed)], col: pick([[0.72, 0.02, 0.04], [0.55, 0, 0.03], [0.82, 0.06, 0.05]]), size: rnd(0.045, 0.095), life: rnd(0.7, 1.3), grav: 10, e: 0.25, blood: true });
+  },
+  splat(x, y, z) { if (this.splats.length > 350) this.splats.shift(); this.splats.push({ x, y: y + 0.01 + Math.random() * 0.006, z, s: rnd(0.08, 0.28), a: rnd(0, 3), life: rnd(16, 24) }); },
+  witness(victim) {
+    if (this.t - (this.seen || -9) < 0.8) return;
+    this.seen = this.t;
+    const near = this.npcs.filter((n) => n !== victim && n.alive && n.mode === 'stand' && V.dist(n.hip, victim.hip) < 11);
+    for (const n of near) { n.emote(38, 8, 22); n.surpriseT = 0.7; }
+    if (near.length) pick(near).event('witness');
+  },
+  toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => el.classList.remove('on'), 1800); },
+  threat(n) {
+    const h = n.hip;
+    if (flat(h, [Dino.x, 0, Dino.z]) < 11) return { kind: 'dino', at: [Dino.x, 0, Dino.z] };
+    if (Dragon.awake > 0.5 && flat(h, CAVE) < 16) return { kind: 'dragon', at: CAVE };
+    return null;
+  },
+  hurt(col, knock, text) {
+    const p = this.player;
+    p.kx += knock[0]; p.kz += knock[2]; if (knock[1] > 2 && p.ground) { p.vy = knock[1]; p.ground = false; }
+    const f = $('flash'); f.style.background = `rgb(${col.map((c) => c * 255 | 0)})`; f.style.opacity = 0.45;
+    if (p.hurtCool <= 0) { p.hurtCool = 1.5; this.toast(text); }
+  },
+  respawn(why) { const p = this.player; p.pos = [0, 0, 5]; p.yaw = 0; p.pitch = -0.08; p.vy = p.kx = p.kz = 0; this.release(0); this.hurt([0.5, 0, 0], [0, 0, 0], why); this.toast(why); },
+  spawn(x, z) {
+    if (this.npcs.length >= 10) this.removeNpc(this.npcs[0]);
+    const n = new NPC(x, z);
+    n.tag = document.createElement('div'); n.tag.className = 'bubble'; $('bubbles').appendChild(n.tag);
+    this.npcs.push(n); Snd.play('spawn', this.near(n.hip)); return n;
+  },
+  removeNpc(n) {
+    const i = this.npcs.indexOf(n); if (i < 0) return;
+    n.gone = true; n.tag.remove(); this.npcs.splice(i, 1);
+    if (this.held && this.held.npc === n) this.held = null;
+  },
+  spawnAhead() {
+    const p = this.player, f = this.look(), l = Math.hypot(f[0], f[2]) || 1;
+    for (const [d, a] of [[4, 0], [3, 0.7], [3, -0.7], [2.5, 2], [2.5, -2], [2, 3.14]]) {
+      const c = Math.cos(a), s = Math.sin(a), x = p.pos[0] + (f[0] * c - f[2] * s) / l * d, z = p.pos[2] + (f[0] * s + f[2] * c) / l * d;
+      if (!pitAt(x, z) && Math.abs(x) < 66 && Math.abs(z) < 66 && !SOLIDS.some((q) => x > q[0] - 0.5 && x < q[3] + 0.5 && z > q[2] - 0.5 && z < q[5] + 0.5 && q[4] > ground(x, z) + 0.6)) {
+        const n = this.spawn(x, z); n.yaw = Math.atan2(p.pos[0] - x, p.pos[2] - z); return n;
+      }
+    }
+    return this.spawn(0, 0);
+  },
+  // ---- weapons ----
+  target(reach, pad) {
+    const o = this.eye(), d = this.look();
+    let best = null, score = 1e9;
+    for (const n of this.npcs) {
+      if (n.mode === 'eaten') continue;
+      const test = (a, b, rad, bone) => {
+        for (let i = 0; i <= 6; i++) {
+          const p = V.lerp(a, b, i / 6), t = V.dot(V.sub(p, o), d);
+          if (t < 0.1 || t > reach) continue;
+          const off = V.dist(p, V.add(o, V.mul(d, t)));
+          if (off < rad + pad) { const s = off / (rad + pad) + t * 0.12 + (bone < 0 ? 0.25 : 0); if (s < score) { score = s; best = { npc: n, bone, point: p, t }; } }
+        }
+      };
+      const P = n.body.pt;
+      n.body.bones.forEach((b, k) => test(P[b.a].p, P[b.b].p, k === 0 ? 0.3 : 0.18, k));
+      test(P[2].p, P[1].p, 0.34, -1);
+    }
+    return best;
+  },
+  barrelHit(reach) {
+    const o = this.eye(), d = this.look();
+    for (const b of Barrels.list) if (!b.gone) { const c = Barrels.center(b), t = V.dot(V.sub(c, o), d); if (t > 0 && t < reach && V.dist(c, V.add(o, V.mul(d, t))) < 0.75) return b; }
+    return null;
+  },
+  push(hit, vel, spread) {
+    const b = hit.npc.body;
+    if (hit.npc.mode !== 'held' && hit.npc.mode !== 'strapped' && hit.npc.mode !== 'mouth') hit.npc.ragdoll();
+    b.pt.forEach((s, i) => { const d = V.dist(s.p, hit.point); if (d < spread) b.impulse(i, V.mul(vel, 1 - d / spread * 0.6)); });
+  },
+  attack() {
+    if (this.cool > 0) return;
+    const w = WEAPONS[this.weapon][0], d = this.look(), right = [Math.cos(this.player.yaw), 0, -Math.sin(this.player.yaw)];
+    this.swing = 1; this.cool = w === 'saw' ? 0.13 : w === 'hammer' ? 0.6 : w === 'bomb' ? 0.8 : 0.34;
+    if (w === 'bomb') { this.bombs.push({ p: V.add(this.eye(), V.mul(d, 0.8)), v: V.add(V.mul(d, 15), [0, 3.5, 0]), t: 2 }); Snd.play('swing'); return; }
+    const gun = w === 'blaster', reach = gun ? 55 : w === 'saw' ? 2.9 : w === 'fist' ? 2.8 : 3.6;
+    Snd.play(gun ? 'pew' : w === 'saw' ? 'saw' : 'swing');
+    const hit = this.target(reach, gun ? 0.12 : 0.22), bar = this.barrelHit(reach);
+    if (gun) { const end = bar ? Barrels.center(bar) : hit ? hit.point : V.add(this.eye(), V.mul(d, reach)); this.beams.push({ a: V.add(this.eye(), V.add(V.mul(right, 0.25), [0, -0.25, 0])), b: end, t: 0.12 }); }
+    if (bar && (!hit || V.dist(Barrels.center(bar), this.eye()) < hit.t)) { Barrels.light(bar, gun || w === 'hammer' ? 0.05 : 0.5); Snd.play('thud'); return; }
+    if (!hit) return;
+    const n = hit.npc;
+    n.wound(hit.point, w === 'hammer' ? 9 : w === 'fist' || gun ? 3 : 6);
+    const slice = V.add(V.mul(right, rnd(-1, 1) < 0 ? -2 : 2), V.mul(d, 1.5));
+    if (w === 'fist') { this.push(hit, V.add(V.mul(d, 7), [0, 2.5, 0]), 1); Snd.play('thud'); n.event('hurt'); }
+    else if (w === 'hammer') { n.ragdoll(); if (n.mode === 'held') this.held = null, n.mode = 'rag'; n.body.shove(V.add(V.mul(d, 15), [0, 10, 0])); Snd.play('boom', 0.35); this.shake = 0.25; n.event('throw'); }
+    else if (gun) { this.push(hit, V.add(V.mul(d, 12), [0, 3, 0]), 1.2); for (let i = 0; i < 8; i++) this.spark(hit.point, [0.4, 0.9, 1], 4, 0.08); n.event('hurt'); }
+    else {
+      const cut = hit.bone >= 0 && n.sever(hit.bone, slice);
+      this.push(hit, V.mul(d, w === 'axe' ? 6 : w === 'saw' ? 1.5 : 3), w === 'axe' ? 1.1 : 0.6);
+      if (!cut) { Snd.play('thud'); n.event('hurt'); }
+      if (w === 'saw') for (let i = 0; i < 5; i++) this.spark(hit.point, [1, 0.8, 0.2], 4, 0.06);
+    }
+  },
+  // ---- grab and throw ----
+  grab() {
+    if (this.held) return this.release(17);
+    const o = this.eye(), d = this.look();
+    let best = null, score = 1e9;
+    for (const n of this.npcs) {
+      if (n.mode === 'eaten') continue;
+      n.body.pt.forEach((s, i) => { const t = V.dot(V.sub(s.p, o), d); if (t < 0.2 || t > 7) return; const off = V.dist(s.p, V.add(o, V.mul(d, t))); if (off < 0.75 && off + t * 0.08 < score) { score = off + t * 0.08; best = { npc: n, i }; } });
+    }
+    if (!best) return this.toast('Aim at an NPC to grab');
+    this.held = best;
+    const n = best.npc;
+    if (!n.body.pt[best.i].loose) { if (Rocket.rider === n) Rocket.rider = null; n.mode = 'held'; }
+    n.event('grab', true); Snd.play('swing');
+  },
+  release(speed) {
+    const h = this.held; if (!h) return;
+    this.held = null;
+    const n = h.npc, b = n.body, loose = b.pt[h.i].loose;
+    if (!loose) n.mode = 'rag';
+    if (speed) {
+      const d = this.look(), vel = V.add(V.mul(d, speed), [0, 3, 0]);
+      b.pt.forEach((s) => { if (s.loose === loose) { s.q = V.sub(s.p, V.mul(vel, this.ts / 60)); } });
+      if (!loose) { n.mem.throws++; n.event('throw', true); }
+      Snd.play('swing'); this.swing = 1;
+    }
+  },
+  pin() {
+    const h = this.held; if (!h) return;
+    const s = h.npc.body.pt[h.i], t = V.add(this.eye(), V.mul(this.look(), 2.8));
+    t[1] = Math.max(t[1], ground(t[0], t[2]) + 0.2);
+    s.p = V.lerp(s.p, t, 0.4);
+  },
+  explode(c, radius, power, cut) {
+    Snd.play('boom', Math.max(0.25, this.near(c)));
+    for (let i = 0; i < 50; i++) { const d = V.norm([rnd(-1, 1), rnd(-0.3, 1), rnd(-1, 1)]); this.particle({ p: V.add(c, V.mul(d, rnd(0, 1))), v: V.mul(d, rnd(3, 13)), col: pick([[1, 0.45, 0.05], [1, 0.8, 0.15], [0.3, 0.27, 0.27]]), size: rnd(0.25, 0.8), life: rnd(0.3, 1), grav: 1, e: 0.9 }); }
+    for (const n of this.npcs) {
+      if (n.mode === 'eaten' || n.mode === 'strapped') continue;
+      let near = 1e9;
+      const push = n.body.pt.map((s) => { const d = V.sub(s.p, c), l = V.len(d); near = Math.min(near, l); return l < radius ? V.mul(V.norm(V.add(d, [0, 1.2, 0])), power * (1 - l / radius * 0.7)) : null; });
+      if (near >= radius) continue;
+      if (n.mode !== 'held' && n.mode !== 'mouth') n.ragdoll();
+      if (cut && near < radius * 0.5) for (const k of [1, 3, 5, 7, 0]) if (Math.random() < (k ? 0.45 : 0.08)) n.sever(k);
+      push.forEach((v, i) => { if (v) n.body.impulse(i, v); });
+    }
+    for (const b of Barrels.list) if (V.dist(Barrels.center(b), c) < radius) Barrels.light(b, rnd(0.1, 0.35));
+    const e = this.eye(), d = V.sub(e, c), l = V.len(d);
+    if (l < radius) this.hurt([1, 0.6, 0.1], V.add(V.mul(V.norm(d), power * (1 - l / radius)), [0, 4, 0]), 'BOOM!');
+    this.shake = Math.max(this.shake, this.near(c) * 0.5);
+  },
+  teleport(name) {
+    const p = this.player, to = { spawn: [0, 5, 0, -8], lava: [-18, -1.5, -18, -12], acid: [18, -1.5, 18, -12], spider: [0, -37.75, 0, -46], rocket: [16, 9, 24, 12], dino: [-22, 12, -38, 22], cave: [27, -29, 40, -44] }[name];
+    const before = p.pos.slice();
+    p.pos = [to[0], name === 'spider' ? 0.12 : ground(to[0], to[1]), to[1]]; p.yaw = Math.atan2(-(to[2] - to[0]), -(to[3] - to[1])); p.pitch = name === 'spider' ? -0.95 : name === 'lava' || name === 'acid' ? -0.35 : 0.02; p.vy = p.kx = p.kz = 0;
+    const move = V.sub(p.pos, before);
+    const bring = (n) => { for (const s of n.body.pt) { s.p = V.add(s.p, move); s.q = s.p.slice(); } n.x += move[0]; n.z += move[2]; };
+    if (this.held) bring(this.held.npc);
+    for (const n of this.npcs) if (n.state === 'follow' && n.mode === 'stand' && !(this.held && this.held.npc === n)) { const x = p.pos[0] + rnd(-1.5, 1.5), z = p.pos[2] + rnd(1, 2); if (!pitAt(x, z)) { const m = [x - n.x, ground(x, z) - n.y, z - n.z]; for (const s of n.body.pt) if (!s.loose) { s.p = V.add(s.p, m); s.q = s.p.slice(); } n.x = x; n.z = z; } }
+  },
+  strapNearest() {
+    let n = this.held && this.held.npc.alive ? this.held.npc : null;
+    if (!n) { let best = 9; for (const m of this.npcs) if (m.alive && eatable(m) && !m.melting) { const d = flat(m.hip, PAD); if (d < best) { best = d; n = m; } } }
+    if (!n) return this.toast('Bring an NPC to the rocket (or tap + NPC here)');
+    if (this.held && this.held.npc === n) this.held = null;
+    if (Rocket.strap(n)) this.toast(`${n.name} is strapped in`);
+  },
+  setScale(ts) {
+    const k = ts / this.ts; this.ts = ts;
+    for (const n of this.npcs) for (const s of n.body.pt) s.q = V.sub(s.p, V.mul(V.sub(s.p, s.q), k));
+  },
+  // ---- simulation ----
+  movePlayer(dt) {
+    const p = this.player, f = [-Math.sin(p.yaw), -Math.cos(p.yaw)], r = [Math.cos(p.yaw), -Math.sin(p.yaw)];
+    const vx = (r[0] * this.mx + f[0] * this.mz) * 6 + p.kx, vz = (r[1] * this.mx + f[1] * this.mz) * 6 + p.kz;
+    let x = clamp(p.pos[0] + vx * dt, -68, 68), z = clamp(p.pos[2] + vz * dt, -68, 68), y = p.pos[1];
+    const was = pitAt(p.pos[0], p.pos[2]);
+    if (was && y < -0.3) { x = clamp(x, was.x0 + 0.35, was.x1 - 0.35); z = clamp(z, was.z0 + 0.35, was.z1 - 0.35); }
+    let floor = ground(x, z);
+    for (const s of SOLIDS) {
+      const R = 0.35; if (x <= s[0] - R || x >= s[3] + R || z <= s[2] - R || z >= s[5] + R) continue;
+      if (s[4] <= y + 0.6) floor = Math.max(floor, s[4]);
+      else if (s[1] < y + 1.7) { const d = [x - (s[0] - R), s[3] + R - x, z - (s[2] - R), s[5] + R - z], m = Math.min(...d), i = d.indexOf(m); if (i < 2) x += i ? m : -m; else z += i === 3 ? m : -m; }
+    }
+    p.kx *= Math.pow(0.02, dt); p.kz *= Math.pow(0.02, dt); p.hurtCool -= dt;
+    if (!p.ground || y > floor + 0.35) {
+      const prev = y; p.vy -= (this.lowG ? 6 : 20) * dt; y += p.vy * dt; p.ground = false;
+      if (p.vy < 0 && prev >= 0.85 && y < 0.85 && Math.hypot(x - TRAMP[0], z - TRAMP[2]) < 2.2) { y = 0.85; p.vy = 13; Snd.play('boing'); }
+      else if (y <= floor) { y = floor; p.vy = 0; p.ground = true; }
+    } else y = floor;
+    p.pos = [x, y, z];
+    if (Math.hypot(this.mx, this.mz) > 0.1 && p.ground) p.bob += dt * 11;
+    const pit = pitAt(x, z);
+    if (pit && pit.surf !== undefined && y < pit.surf - 0.4) this.respawn(pit.id === 'lava' ? 'You fell in the lava!' : 'You fell in the acid!');
+  },
+  jump() { const p = this.player; if (p.ground) { p.vy = this.lowG ? 6 : 7.6; p.ground = false; } },
+  step() { // one physics tick
+    const dt = this.ts / 60, grav = this.lowG ? 4 : 20;
+    this.t += dt;
+    for (const n of this.npcs.slice()) n.update(dt, this.t);
+    Spider.step(dt); Dino.step(dt); Dragon.step(dt); Rocket.step(dt); Barrels.step(dt);
+    for (const n of this.npcs) {
+      if (n.mode === 'eaten') continue;
+      const b = n.body, kin = n.mode === 'stand' || n.mode === 'getup' || n.mode === 'strapped';
+      const held = this.held && this.held.npc === n, mouth = n.mode === 'mouth' && Dino.grip === n;
+      if (n.mode === 'mouth' && !mouth) n.mode = 'rag';
+      b.step(dt, grav, kin);
+      const fix = () => { if (held) this.pin(); if (mouth) b.pt[2].p = Dino.jaws(); };
+      fix();
+      for (let i = 0; i < 6; i++) { b.solve(kin); fix(); }
+      if (n.mode !== 'strapped') {
+        const hit = b.collide(kin);
+        if (hit === -1) Snd.play('boing', this.near(n.hip));
+        else if (hit > 7 && !n.thudT) { Snd.play('thud', this.near(n.hip) * Math.min(1, hit / 18)); n.thudT = 20; if (hit > 16) { n.event('hurt'); n.wound(n.hip, 4); } }
+      }
+      if (n.thudT) n.thudT--;
+    }
+    hazards(dt);
+    for (const s of this.splats) s.life -= dt;
+    if (this.splats.length && this.splats[0].life <= 0) this.splats.shift();
+    for (const b of this.bombs.slice()) {
+      b.t -= dt; b.v[1] -= grav * dt;
+      const q = V.sub(b.p, V.mul(b.v, dt)), p = V.add(b.p, V.mul(b.v, dt));
+      const pre = p.slice(), hit = collidePoint(p, q, 0.18);
+      for (let i = 0; i < 3; i++) if (Math.abs(p[i] - pre[i]) > 0.001) b.v[i] *= -0.45;
+      if (hit > 0) { b.v[0] *= 0.7; b.v[2] *= 0.7; }
+      b.p = p;
+      if (b.t <= 0) { this.bombs.splice(this.bombs.indexOf(b), 1); this.explode(b.p, 5.5, 13, true); }
+    }
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const o = this.parts[i];
+      o.life -= dt; o.v[1] -= o.grav * dt; o.p[0] += o.v[0] * dt; o.p[1] += o.v[1] * dt; o.p[2] += o.v[2] * dt;
+      if (o.blood && o.v[1] < 0 && !pitAt(o.p[0], o.p[2])) { const y = floorAt(o.p[0], o.p[2]); if (o.p[1] <= y + 0.03) { if (Math.random() < 0.6) this.splat(o.p[0], y, o.p[2]); this.parts.splice(i, 1); continue; } }
+      if (o.life <= 0) this.parts.splice(i, 1);
+    }
+  },
+};
+
+// ---- rendering ----
+let R, world, dyn, view, aspect = 2;
+function drawWeapon(B) {
+  const w = WEAPONS[G.weapon][0], p = G.player, sw = w === 'blaster' ? G.swing * 0.25 : Math.sin(G.swing * Math.PI);
+  const a = (w === 'blaster' ? 1.5 : 0.55) + sw * (w === 'blaster' ? 0.25 : 1.15), bob = Math.sin(p.bob) * 0.012;
+  const k = 0.74, o = [Math.min(0.62, 0.3 * aspect) - (w === 'blaster' ? 0 : sw * 0.24) + (G.attacking && w === 'saw' ? rnd(-0.01, 0.01) : 0), -0.4 + bob + (w === 'blaster' ? 0.07 : 0), -0.84];
+  const r = [1, 0, 0], u = [0, Math.cos(a), -Math.sin(a)], f = [0, Math.sin(a), Math.cos(a)];
+  const box = (x, y, z, sx, sy, sz, c, e) => B.obox([o[0] + x * k, o[1] + (u[1] * y + f[1] * z) * k, o[2] + (u[2] * y + f[2] * z) * k], r, u, f, sx * k, sy * k, sz * k, c, e);
+  const skin = [0.96, 0.76, 0.6], steel = [0.82, 0.85, 0.9], wood = [0.5, 0.32, 0.16], dark = [0.2, 0.2, 0.24];
+  B.beam([o[0] + 0.2, o[1] - 0.3, o[2] + 0.35], o, 0.13, 0.13, [0.25, 0.3, 0.45]);
+  box(0, 0, 0, 0.12, 0.13, 0.13, skin);
+  if (w === 'fist') box(0, 0.09, 0, 0.14, 0.11, 0.15, skin);
+  if (w === 'sword') { box(0, 0.09, 0, 0.26, 0.035, 0.05, [0.95, 0.75, 0.2]); box(0, 0.44, 0, 0.075, 0.68, 0.02, steel, 0.15); box(0, 0.8, 0, 0.045, 0.07, 0.02, steel, 0.15); box(0, -0.1, 0, 0.045, 0.06, 0.045, wood); }
+  if (w === 'axe') { box(0, 0.25, 0, 0.055, 0.65, 0.055, wood); box(0, 0.5, -0.11, 0.05, 0.22, 0.2, steel); box(0, 0.5, -0.23, 0.02, 0.3, 0.05, [1, 1, 1], 0.2); }
+  if (w === 'saw') { box(0, 0.1, 0, 0.16, 0.2, 0.18, [0.95, 0.5, 0.05]); box(0, 0.45, 0, 0.03, 0.55, 0.13, steel); for (let i = 0; i < 9; i++) { const y = 0.21 + ((i / 9 + (G.attacking ? G.t * 3 : 0)) % 1) * 0.5; box(0, y, -0.08, 0.04, 0.03, 0.03, dark); box(0, 0.93 - y, 0.08, 0.04, 0.03, 0.03, dark); } }
+  if (w === 'hammer') { box(0, 0.22, 0, 0.06, 0.6, 0.06, wood); box(0, 0.55, 0, 0.2, 0.2, 0.38, [0.45, 0.47, 0.52]); box(0, 0.55, 0, 0.22, 0.05, 0.4, [1, 0.8, 0.2]); }
+  if (w === 'blaster') { box(0, 0.22, -0.05, 0.1, 0.46, 0.14, [0.25, 0.3, 0.42]); box(0, 0.48, -0.05, 0.07, 0.09, 0.09, [0.3, 0.9, 1], 1); box(0, 0.22, -0.14, 0.03, 0.3, 0.03, [0.3, 0.9, 1], 1); }
+  if (w === 'bomb' && G.cool < 0.4) { box(0, 0.14, 0, 0.19, 0.19, 0.19, dark); box(0, 0.26, 0, 0.04, 0.08, 0.04, wood); box(0, 0.32, 0, 0.05, 0.05, 0.05, [1, 0.6, 0.1], 1); }
+}
+function render() {
+  const eye = G.eye(), p = G.player;
+  if (G.shake > 0) { eye[0] += rnd(-1, 1) * G.shake * 0.25; eye[1] += rnd(-1, 1) * G.shake * 0.25; }
+  eye[1] += p.ground ? Math.abs(Math.sin(p.bob)) * 0.04 : 0;
+  const proj = M.persp(1.1, aspect, 0.08, 400);
+  view = M.mul(proj, M.view(eye, p.yaw, p.pitch));
+  R.begin(view, eye);
+  R.drawStatic(world);
+  const B = dyn; B.clear();
+  drawPits(B, G.t); drawTrampoline(B); Barrels.draw(B); Spider.draw(B, G.t); Dino.draw(B, G.t); Dragon.draw(B, G.t); Rocket.draw(B);
+  for (const s of G.splats) if (s.life > 0) { const k = s.s * Math.min(1, s.life / 4); B.box(s.x, s.y, s.z, k, 0.008, k * 0.8, [0.45, 0, 0.02], 0.2, s.a); }
+  for (const n of G.npcs) { n.body.face = moodOf(n); n.body.draw(B, G.t, n.bubbleT > 0 && n.alive, eye); }
+  const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+  for (const b of G.bombs) { const blink = (b.t * 6) % 1 < 0.5; B.box(b.p[0], b.p[1], b.p[2], 0.34, 0.34, 0.34, blink ? [1, 0.25, 0.15] : [0.15, 0.15, 0.18], blink ? 1 : 0); }
+  for (const b of G.beams) B.beam(b.a, b.b, 0.05, 0.05, [0.4, 0.95, 1], null, 1);
+  for (const o of G.parts) { const s = o.size * (0.35 + 0.65 * o.life / o.max); B.obox(o.p, X, Y, Z, s, s, s, o.col, o.e); }
+  R.drawBatch(B);
+  // first person weapon on top
+  const gl = R.gl; gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(R.um, false, proj); gl.uniform3fv(R.ue, [0, 0, 0]);
+  B.clear(); drawWeapon(B); R.drawBatch(B);
+}
+function project(p) {
+  const m = view, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+  return w > 0.3 ? [(x / w * 0.5 + 0.5) * innerWidth, (0.5 - y / w * 0.5) * innerHeight] : null;
+}
+function hud() {
+  for (const n of G.npcs) {
+    const h = n.body.pt[0].p, d = V.dist(h, G.player.pos), talking = n.bubbleT > 0;
+    const s = d < (talking ? 30 : 9) && n.mode !== 'eaten' ? project(V.add(h, [0, 0.55, 0])) : null;
+    n.tag.style.display = s ? 'block' : 'none';
+    if (!s) continue;
+    const icon = { angry: ' 😠', furious: ' 🤬', sad: ' 😢', crying: ' 😭', scared: ' 😨', terrified: ' 😱', hurt: ' 😖', dizzy: ' 😵', ko: ' 💫' }[moodOf(n)] || '';
+    const text = talking ? `<b>${n.name}${icon}</b> ${n.bubble}` : `<b>${n.name}${icon}</b>`;
+    if (n.tagText !== text) { n.tag.innerHTML = text; n.tagText = text; }
+    n.tag.style.left = clamp(s[0], 90, innerWidth - 90) + 'px'; n.tag.style.top = Math.max(s[1], 96) + 'px';
+  }
+  const near = flat(G.player.pos, PAD);
+  $('strap').style.display = near < 9 && Rocket.state === 'idle' && !Rocket.rider ? 'block' : 'none';
+  $('launch').style.display = near < 22 && Rocket.state === 'idle' ? 'block' : 'none';
+  $('drop').style.display = G.held ? 'block' : 'none';
+  $('grab').textContent = G.held ? 'THROW' : 'GRAB';
+  const f = $('flash'); if (+f.style.opacity > 0) f.style.opacity = Math.max(0, f.style.opacity - 0.02);
+}
+
+let last = 0, acc = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  if (G.started) {
+    G.movePlayer(dt);
+    acc += dt; let n = 0;
+    while (acc >= 1 / 60 && n++ < 4) { G.step(); acc -= 1 / 60; }
+    if (n >= 4) acc = 0;
+    G.cool -= dt; G.swing = Math.max(0, G.swing - dt * 3.6); G.shake = Math.max(0, G.shake - dt);
+    if (G.attacking && G.cool <= 0 && ['saw', 'blaster'].includes(WEAPONS[G.weapon][0])) G.attack();
+    for (const b of G.beams) b.t -= dt; G.beams = G.beams.filter((b) => b.t > 0);
+  }
+  render(); hud();
+}
+
+// ---- input and menus ----
+function setup() {
+  const canvas = $('gl');
+  R = new Renderer(canvas);
+  const B = new Batch(260000); buildWorld(B); world = R.upload(B); dyn = new Batch(100000);
+  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); canvas.width = innerWidth * d; canvas.height = innerHeight * d; aspect = innerWidth / innerHeight; };
+  addEventListener('resize', size); size();
+  const press = (id, down, up) => {
+    const el = $(id);
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); Snd.init(); el.classList.add('down'); down(e); });
+    const end = () => { el.classList.remove('down'); up && up(); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
+  };
+  // left side: floating joystick. right side: drag to look.
+  const ptr = new Map(), stick = $('stick'), knob = $('knob');
+  const turn = (dx, dy) => { const p = G.player, k = 4.2 / innerWidth; p.yaw -= dx * k; p.pitch = clamp(p.pitch - dy * k, -1.45, 1.45); };
+  const startPtr = (e, kind) => { ptr.set(e.pointerId, { kind, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY }); };
+  canvas.addEventListener('pointerdown', (e) => {
+    const move = e.clientX < innerWidth * 0.42 && ![...ptr.values()].some((p) => p.kind === 'move');
+    startPtr(e, move ? 'move' : 'look'); canvas.setPointerCapture(e.pointerId);
+    if (move) { stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.style.opacity = 1; }
+  });
+  addEventListener('pointermove', (e) => {
+    const p = ptr.get(e.pointerId); if (!p) return;
+    if (p.kind === 'move') {
+      let dx = (e.clientX - p.ox) / 55, dy = (e.clientY - p.oy) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      G.mx = dx; G.mz = -dy; knob.style.transform = `translate(${dx * 40}px,${dy * 40}px)`;
+    } else { turn(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; }
+  });
+  const endPtr = (e) => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.kind === 'move') { G.mx = G.mz = 0; knob.style.transform = ''; stick.style.opacity = ''; stick.style.left = stick.style.top = ''; } };
+  addEventListener('pointerup', endPtr); addEventListener('pointercancel', endPtr);
+  press('attack', (e) => { startPtr(e, 'look'); G.attacking = true; G.attack(); }, () => { G.attacking = false; });
+  press('grab', () => G.grab());
+  {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:50%;top:66%;transform:translateX(-50%);display:flex;gap:8px;z-index:5';
+    const make = (label, col, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'display:none;padding:10px 14px;border:0;border-radius:10px;color:#fff;font-weight:bold;background:' + col; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); box.appendChild(b); return b; };
+    let asker = null, until = 0, nextAsk = 0, target = null;
+    const ok = (n) => n && n.alive && G.npcs.includes(n) && n.mode === 'stand' && !n.body.halved && V.dist(n.body.pt[0].p, G.eye()) < 3.5;
+    const calm = (n) => Math.max(n.feel.fear, n.feel.anger, n.feel.sad) < 30 && n.mem.cuts + n.mem.throws === 0;
+    const deepBtn = $('deep');
+    const warn = document.createElement('div');
+    warn.style.cssText = 'display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.88);color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px';
+    warn.innerHTML = '<h2>18+ WARNING</h2><p>Deep kiss adds a longer, more intense romantic kiss. Only turn it on if you are 18 or older.</p>';
+    for (const [label, on] of [['I am 18 or older', true], ['Cancel', false]]) {
+      const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'padding:12px 18px;border:0;border-radius:10px;font-weight:bold';
+      b.addEventListener('click', () => { G.deep = on; deepBtn.textContent = 'Deep kiss: ' + (on ? 'ON' : 'OFF'); warn.style.display = 'none'; }); warn.appendChild(b);
+    }
+    document.body.appendChild(warn);
+    deepBtn.addEventListener('click', () => { if (G.deep) { G.deep = false; deepBtn.textContent = 'Deep kiss: OFF'; } else warn.style.display = 'flex'; });
+    const glow = document.createElement('div');
+    glow.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .6s;background:radial-gradient(circle,transparent 35%,rgba(255,40,120,.6))';
+    document.body.appendChild(glow);
+    const deepKiss = (n) => {
+      if (!G.deep) return false;
+      glow.style.opacity = 1; n.say('Mmmmm...', true);
+      let i = 0; const t = setInterval(() => { if (G.npcs.includes(n) && n.alive) hearts(n); if (++i >= 3) { clearInterval(t); glow.style.opacity = 0; if (G.npcs.includes(n) && n.alive) n.say('Wow. My joints went weak.', true); } }, 900);
+      return true;
+    };
+    const hearts = (n) => { for (let i = 0; i < 18; i++) G.particle({ p: V.add(n.body.pt[0].p, [0, 0.3, 0]), v: [rnd(-0.6, 0.6), rnd(0.4, 1.4), rnd(-0.6, 0.6)], col: [1, 0.25, 0.55], size: rnd(0.07, 0.12), life: 1.3, grav: -0.3, e: 0 }); n.joyT = 3; };
+    const yes = make('ACCEPT', '#1e8e4a', () => { if (ok(asker)) { hearts(asker); if (!deepKiss(asker)) asker.say('Mwah! Best day ever.', true); } asker = null; });
+    const no = make('REFUSE', '#666', () => { if (ok(asker)) { asker.emote(0, 0, 45); asker.say('Oh. That is okay. I respect that.', true); } asker = null; });
+    const kiss = make('KISS', '#d6336c', () => {
+      const n = target; if (!ok(n)) return;
+      if (calm(n)) { hearts(n); Snd.moan(0.5, 1); if (!deepKiss(n)) n.say(pick(['Oh! Mwah!', 'You made my blocks blush.']), true); } else n.say('No thanks. Not after all that.', true);
+    });
+    document.body.appendChild(box);
+    setInterval(() => {
+      if (!G.started) return;
+      const d = G.look(), o = G.eye(); target = null; let best = 0.9;
+      for (const n of G.npcs) { if (!ok(n)) continue; const q = n.body.pt[0].p, t = V.dot(V.sub(q, o), d), off = V.dist(q, V.add(o, V.mul(d, t))); if (t > 0 && off < best) { best = off; target = n; } }
+      if (asker && (!ok(asker) || G.t > until)) asker = null;
+      if (!asker && G.t > nextAsk) {
+        const n = G.npcs.find((c) => ok(c) && calm(c) && !c.love);
+        if (n) { asker = n; until = G.t + 8; nextAsk = G.t + 40; n.say('Can I kiss you?', true); }
+      }
+      yes.style.display = no.style.display = asker ? 'block' : 'none';
+      kiss.style.display = !asker && target ? 'block' : 'none';
+    }, 200);
+  }
+  const ripBar = document.createElement('div');
+  ripBar.style.cssText = 'position:fixed;right:10px;top:10px;display:flex;gap:6px;z-index:5';
+  for (const part of ['head', 'arm', 'hand', 'leg', 'half']) {
+    const btn = document.createElement('button'); btn.textContent = 'RIP ' + part.toUpperCase();
+    btn.style.cssText = 'padding:10px 8px;border:0;border-radius:10px;background:#8b0d16;color:#fff;font-weight:bold;font-size:12px';
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); if (!G.started) return;
+      let n = G.held && G.held.npc;
+      if (!n) { const o = G.eye(), d = G.look(); let best = 1.2; for (const c of G.npcs) for (const q of c.body.pt) { const t = V.dot(V.sub(q.p, o), d); if (t < 0.2 || t > 6) continue; const off = V.dist(q.p, V.add(o, V.mul(d, t))); if (off < best) { best = off; n = c; } } }
+      if (!n) return G.toast('Aim at an NPC to rip');
+      if (!n.rip(part)) G.toast('Nothing left to rip there');
+    });
+    ripBar.appendChild(btn);
+  }
+  document.body.appendChild(ripBar);
+  press('jump', () => G.jump());
+  press('drop', () => G.release(0));
+  press('strap', () => G.strapNearest());
+  press('launch', () => Rocket.launch());
+  const bar = $('bar');
+  const pickWeapon = (i) => { G.weapon = i; G.cool = 0; [...bar.children].forEach((c, k) => c.classList.toggle('on', k === i)); };
+  WEAPONS.forEach(([name, icon], i) => { const b = document.createElement('button'); b.id = 'w-' + name; b.innerHTML = `<span>${icon}</span><small>${name}</small>`; bar.appendChild(b); press(b.id, () => pickWeapon(i)); });
+  pickWeapon(1);
+  const panels = ['talkPanel', 'mapPanel', 'menuPanel'];
+  const open = (id) => { const show = id && $(id).style.display !== 'flex'; panels.forEach((p) => { $(p).style.display = 'none'; }); if (show) $(id).style.display = 'flex'; };
+  const click = (el, fn) => el.addEventListener('click', (e) => { e.stopPropagation(); Snd.init(); fn(); });
+  press('add', () => { const n = G.spawnAhead(); n.event('hello', true); n.mem.met = true; });
+  press('talk', () => open('talkPanel'));
+  press('map', () => open('mapPanel'));
+  press('menu', () => open('menuPanel'));
+  document.querySelectorAll('.close').forEach((c) => click(c, () => open(null)));
+  const listener = () => {
+    const d = G.look(); let best = null, score = 1e9;
+    for (const n of G.npcs) if (n.alive && n.mode !== 'eaten') { const v = V.sub(n.hip, G.eye()), l = V.len(v); if (l > 20) continue; const s = l * (2 - V.dot(v, d) / l); if (s < score) { score = s; best = n; } }
+    return best;
+  };
+  const say = (text) => { const n = listener(); if (!n) return G.toast('No NPC close enough. Tap + NPC.'); G.toast(`You to ${n.name}: ${text}`); n.hear(text); open(null); };
+  for (const c of ['Hi!', 'What is your name?', 'How are you?', 'Follow me', 'Stop', 'Dance!', 'Sit down', 'Jump!', 'Tell me a joke', 'Make a face', 'Nice hair!', 'Boo!', 'Go away!', 'Calm down', 'Seen the dinosaur?', 'Want to ride the rocket?', 'Sorry', 'Remember me?']) {
+    const b = document.createElement('button'); b.textContent = c; click(b, () => say(c)); $('chips').appendChild(b);
+  }
+  $('form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('text').value.trim(); if (!v) return; $('text').value = ''; $('text').blur(); say(v); });
+  for (const [key, label] of [['spawn', 'Spawn'], ['lava', 'Lava pit'], ['acid', 'Acid pit'], ['spider', 'Spider box'], ['rocket', 'Rocket'], ['dino', 'Dinosaur'], ['cave', 'Dragon cave']]) {
+    if (key === 'spawn') {
+      const lb = document.createElement('button'); lb.textContent = 'Love box';
+      click(lb, () => {
+        const [cx, cz] = LOVE, P = G.player; G.release(0); P.pos = [cx, ground(cx, cz + 5), cz + 5]; P.yaw = 0; P.pitch = -0.3; P.vy = P.kx = P.kz = 0;
+        if (!G.npcs.some((n) => n.host && n.alive && n.love && n.love.alive)) {
+          const a = G.spawn(cx - 0.9, cz), b = G.spawn(cx + 0.9, cz);
+          a.host = true; a.love = b; b.love = a; a.kissAt = b.kissAt = G.t + 20; a.yaw = Math.PI / 2; b.yaw = -Math.PI / 2; a.chatAt = G.t + 1;
+        }
+        open(null);
+      });
+      $('places').appendChild(lb);
+    }
+    const b = document.createElement('button'); b.id = 'tp-' + key; b.textContent = label; click(b, () => { G.teleport(key); open(null); }); $('places').appendChild(b);
+  }
+  const toggle = (id, label, get, set) => { const b = $(id), show = () => { b.textContent = `${label}: ${get() ? 'ON' : 'OFF'}`; }; click(b, () => { set(!get()); show(); }); show(); };
+  toggle('slow', 'Slow motion', () => G.ts < 1, (v) => G.setScale(v ? 0.3 : 1));
+  toggle('lowg', 'Low gravity', () => G.lowG, (v) => { G.lowG = v; });
+  toggle('gore', 'Blood', () => G.gore, (v) => { G.gore = v; if (!v) { G.splats.length = 0; G.parts = G.parts.filter((o) => !o.blood && !o.chunk); } });
+  toggle('voice', 'NPC voices', () => Snd.voices, (v) => { Snd.voices = v; });
+  toggle('sfx', 'Sound effects', () => Snd.on, (v) => { Snd.on = v; });
+  click($('clear'), () => { Rocket.rider = null; for (const n of G.npcs.slice()) G.removeNpc(n); G.splats.length = 0; open(null); G.toast('All NPCs cleared'); });
+  // desktop keys, handy for testing
+  const keys = {};
+  const sync = () => { G.mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0); G.mz = (keys.w ? 1 : 0) - (keys.s ? 1 : 0); };
+  addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); keys[k] = true; sync(); if (k === 'f') G.attack(); if (k === 'e') G.grab(); if (k === ' ') G.jump(); if (k >= '1' && k <= '7') pickWeapon(k - 1); });
+  addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; sync(); });
+  G.spawn(-2.2, -1.5); G.spawn(0.6, -3.5); G.spawn(3, -1);
+  for (const n of G.npcs) n.yaw = Math.atan2(0 - n.x, 5 - n.z);
+  $('start').addEventListener('click', () => { Snd.init(); $('start').style.display = 'none'; G.started = true; G.toast('Aim at an NPC and hit ATTACK or GRAB'); });
+  requestAnimationFrame(frame);
+}
+window.G = G;
+setup();
+
+</script>
+</body>
+</html>
